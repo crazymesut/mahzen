@@ -110,11 +110,6 @@ impl SocketCandidate {
     pub fn unix(label: &str, path: &Path) -> Self {
         Self::new(label, format!("unix://{}", path.display()))
     }
-
-    /// File system path of the address (unix sockets only).
-    pub fn unix_path(&self) -> Option<&str> {
-        self.host.strip_prefix("unix://")
-    }
 }
 
 /// How to tell whether a provider is installed.
