@@ -9,14 +9,13 @@ cask "mahzen" do
 
   # Mahzen updates itself from GitHub releases; Homebrew leaves upgrades to it.
   auto_updates true
-  depends_on macos: ">= :big_sur"
+  depends_on :macos
 
   app "Mahzen.app"
 
   # The app is signed ad hoc, not notarized: clear the quarantine flag so it opens.
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Mahzen.app"]
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Mahzen.app"]
   end
 
   uninstall quit: "net.mesutkurt.mahzen"
