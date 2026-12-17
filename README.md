@@ -41,24 +41,48 @@ Download the files from the [latest release](https://github.com/crazymesut/mahze
 
 ### macOS (11 Big Sur or later)
 
-With Homebrew:
+The same app runs on Apple silicon and Intel Macs. Install it with [Homebrew](https://brew.sh):
 
 ```sh
+# Add the Mahzen tap and install the app
 brew tap crazymesut/mahzen https://github.com/crazymesut/mahzen
 brew install --cask crazymesut/mahzen/mahzen
+
+# Start it
+open -a Mahzen
 ```
 
-Or by hand: download `Mahzen-macos.zip`, open it, and move `Mahzen.app` to the Applications folder. The same app runs on Apple silicon and Intel Macs.
+Homebrew prints `No checksum defined for cask 'mahzen'`: the cask always installs the latest release, so there is no fixed checksum to compare. That is expected.
 
-> **The app is not signed.** On first launch, allow it under System Settings › Privacy & Security, or run:
+Or by hand: download `Mahzen-macos.zip`, open it, move `Mahzen.app` to the Applications folder, and run the commands below before the first launch.
+
+> **The app is not notarized by Apple.** Homebrew clears the download flag for you. If macOS still says Mahzen "can't be opened" or "is damaged", or it quits as soon as it starts, run:
 >
 > ```sh
-> xattr -dr com.apple.quarantine /Applications/Mahzen.app
+> # Quit Mahzen if it is running, and give it a moment to close
+> osascript -e 'quit app "Mahzen"'; sleep 3
+>
+> # Clear the download flags and sign the app again on this Mac
+> xattr -cr /Applications/Mahzen.app
+> codesign --force --deep --sign - /Applications/Mahzen.app
+>
+> # Check: prints "valid on disk" and "satisfies its Designated Requirement"
+> codesign --verify --deep --strict --verbose=1 /Applications/Mahzen.app
+>
+> open -a Mahzen
 > ```
 >
-> Homebrew does this for you.
+> If `xattr` answers `Operation not permitted`, macOS is still checking the app after its first launch: wait a few seconds and run it again.
+>
+> You can also allow it under System Settings › Privacy & Security › Open Anyway. There is no need to turn Gatekeeper off (`spctl --master-disable`).
 
-Mahzen has no Dock icon. Look for the cube in the menu bar.
+To see which version is installed:
+
+```sh
+mdls -name kMDItemVersion /Applications/Mahzen.app
+```
+
+Mahzen has no Dock icon. Look for the cube in the menu bar, or press **⌘⌥D**. It updates itself: when a new release is out, it shows a notification and an **Update** button at the top of the panel, so there is no need for `brew upgrade`.
 
 ### Windows (10 or 11)
 
@@ -196,7 +220,7 @@ Default start and stop commands:
 
 ## Uninstall
 
-- Homebrew: `brew uninstall --cask mahzen` (add `--zap` to remove settings too).
+- Homebrew: `brew uninstall --cask mahzen` (add `--zap` to remove settings too), then `brew untap crazymesut/mahzen`.
 - macOS by hand: quit Mahzen, delete `Mahzen.app`, and optionally `~/Library/Application Support/net.mesutkurt.mahzen`.
 - Windows: Settings › Apps › Mahzen › Uninstall.
 - Linux: `sudo apt remove mahzen` or `sudo dnf remove mahzen`, or delete the AppImage.
