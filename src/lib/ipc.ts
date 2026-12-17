@@ -20,7 +20,12 @@ import type {
   Settings,
   SettingsView,
   Stats,
+  UpdateInfo,
+  UpdateProgress,
 } from "./types";
+
+/** Download page for a release, used when the app cannot update itself. */
+export const RELEASES_URL = "https://github.com/crazymesut/mahzen/releases/latest";
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauri()) {
@@ -95,11 +100,20 @@ export const settings = {
   save: (value: Settings) => call<Settings>("settings_save", { settings: value }),
 };
 
+export const updates = {
+  status: () => call<UpdateInfo | null>("update_status"),
+  check: () => call<UpdateInfo | null>("update_check"),
+  /** Downloads, installs and restarts; resolves only if something went wrong. */
+  install: () => call<void>("update_install"),
+};
+
 export const events = {
   engineStatus: (handler: (status: EngineStatus) => void) => on("engine:status", handler),
   containers: (handler: (list: ContainerList) => void) => on("containers:list", handler),
   images: (handler: (list: ImageList) => void) => on("images:list", handler),
   stats: (handler: (stats: Stats) => void) => on("container:stats", handler),
+  update: (handler: (update: UpdateInfo | null) => void) => on("update:available", handler),
+  updateProgress: (handler: (progress: UpdateProgress) => void) => on("update:progress", handler),
   settingsChanged: (handler: (change: { settings: Settings; locale: Locale }) => void) =>
     on("settings:changed", handler),
   /** Log lines sent to this window only. */

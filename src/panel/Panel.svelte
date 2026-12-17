@@ -8,6 +8,7 @@
   import ContainerGroup from "./ContainerGroup.svelte";
   import EngineCard from "./EngineCard.svelte";
   import ImagesSection from "./ImagesSection.svelte";
+  import UpdateBanner from "./UpdateBanner.svelte";
   import { store } from "./store.svelte";
 
   type Dialog =
@@ -168,6 +169,7 @@
     </button>
   </header>
 
+  <UpdateBanner />
   <EngineCard />
 
   {#if store.running}

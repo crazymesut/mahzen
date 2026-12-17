@@ -135,6 +135,9 @@ pub fn settings_save(app: AppHandle, settings: Settings) -> AppResult<Settings> 
     if saved.launch_at_login != previous.launch_at_login {
         result = result.and(sync_autostart(&app, saved.launch_at_login));
     }
+    if saved.check_updates && !previous.check_updates {
+        app.state::<crate::updates::Updates>().wake();
+    }
     if saved.shortcut != previous.shortcut {
         result = result.and(register_shortcut(&app, &saved.shortcut));
     }

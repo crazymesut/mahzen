@@ -1,9 +1,9 @@
 <script lang="ts">
   import Switch from "../lib/Switch.svelte";
   import { getLocale, languageName, LOCALES, t } from "../lib/i18n.svelte";
-  import { app, engine, errorMessage, events, settings as api, setWindowTitle } from "../lib/ipc";
+  import { app, engine, errorMessage, events, RELEASES_URL, settings as api, setWindowTitle, updates } from "../lib/ipc";
   import { localeFromTag } from "../lib/i18n.svelte";
-  import type { AppInfo, EngineStatus, ProviderInfo, Settings, SettingsView } from "../lib/types";
+  import type { AppInfo, EngineStatus, ProviderInfo, Settings, SettingsView, UpdateInfo } from "../lib/types";
   import { display, fromEvent } from "./shortcut";
 
   let view = $state<SettingsView | null>(null);
@@ -13,6 +13,18 @@
   let saved = $state(false);
   let recording = $state(false);
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** `undefined` until a check ran; `null` means up to date. */
+  let update = $state<UpdateInfo | null | undefined>(undefined);
+  let checking = $state(false);
+  let installing = $state(false);
+
+  const updateText = $derived.by(() => {
+    if (!info) return "";
+    if (installing) return t("update.restarting");
+    if (update) return t("settings.updateReady", { version: update.version });
+    if (update === null) return t("settings.upToDate", { version: info.version });
+    return t("settings.currentVersion", { version: info.version });
+  });
 
   const mac = $derived(info?.platform !== "windows" && info?.platform !== "linux");
   const osName = $derived(
@@ -32,6 +44,34 @@
     view = nextView;
     info = nextInfo;
     status = nextStatus;
+    update = (await updates.status()) ?? undefined;
+  }
+
+  async function checkNow() {
+    checking = true;
+    try {
+      update = await updates.check();
+      error = null;
+    } catch (e) {
+      error = errorMessage(e);
+    }
+    checking = false;
+  }
+
+  async function installUpdate() {
+    if (!update) return;
+    try {
+      if (!update.canInstall) {
+        await app.openUrl(RELEASES_URL);
+        return;
+      }
+      installing = true;
+      // On success Mahzen restarts and this never returns.
+      await updates.install();
+    } catch (e) {
+      error = errorMessage(e);
+    }
+    installing = false;
   }
 
   $effect(() => {
@@ -198,6 +238,29 @@
               <option value="bash">bash</option>
               <option value="zsh">zsh</option>
             </select>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>{t("settings.updates")}</h2>
+          <div class="setting">
+            <div class="setting-text">
+              <span>{t("settings.checkUpdates")}</span>
+              <span class="hint">{t("settings.checkUpdatesHint")}</span>
+            </div>
+            <Switch size="medium" checked={s.checkUpdates} label={t("settings.checkUpdates")} onchange={(v) => save({ checkUpdates: v })} />
+          </div>
+          <div class="setting">
+            <span class="update-state" class:ready={update} title={update?.notes ?? ""}>{updateText}</span>
+            {#if update}
+              <button class="update-btn primary" disabled={installing} onclick={installUpdate}>
+                {update.canInstall ? t("update.install") : t("update.download")}
+              </button>
+            {:else}
+              <button class="update-btn" disabled={checking} onclick={checkNow}>
+                {checking ? t("settings.checking") : t("settings.checkNow")}
+              </button>
+            {/if}
           </div>
         </section>
       </div>
@@ -369,6 +432,40 @@
   .hint {
     font-size: 12px;
     color: var(--text-muted);
+  }
+
+  .update-state {
+    flex: 1;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .update-state.ready {
+    font-weight: 650;
+    color: var(--accent);
+  }
+
+  .update-btn {
+    flex: none;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--pill-bg);
+    border: 1px solid var(--surface-border);
+  }
+
+  .update-btn.primary {
+    color: #fff;
+    background: var(--accent);
+    border-color: transparent;
+  }
+
+  .update-btn:disabled {
+    opacity: 0.6;
   }
 
   .field {

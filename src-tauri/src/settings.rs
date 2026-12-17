@@ -43,6 +43,8 @@ pub struct Settings {
     pub launch_at_login: bool,
     pub show_running_count: bool,
     pub notify_on_crash: bool,
+    /// Look for a new Mahzen release now and then.
+    pub check_updates: bool,
     pub shortcut: String,
     /// Id of the terminal app exec opens in (see the platform layer's list).
     pub terminal: String,
@@ -60,6 +62,7 @@ impl Default for Settings {
             launch_at_login: false,
             show_running_count: true,
             notify_on_crash: false,
+            check_updates: true,
             shortcut: DEFAULT_SHORTCUT.into(),
             terminal: crate::platform::DEFAULT_TERMINAL.into(),
             shell: Shell::Auto,
@@ -193,6 +196,7 @@ mod tests {
         let settings = parse_settings(r#"{"notifyOnCrash": true}"#).unwrap();
         assert!(settings.notify_on_crash);
         assert!(settings.show_running_count);
+        assert!(settings.check_updates);
         assert_eq!(settings.shortcut, DEFAULT_SHORTCUT);
         assert_eq!(settings.shell, Shell::Auto);
         assert_eq!(settings.language, i18n::SYSTEM);

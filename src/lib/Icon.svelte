@@ -18,6 +18,7 @@
     power: { paths: ["M12 3v8M6.5 6.5a8 8 0 1 0 11 0"], cap: true },
     close: { paths: ["M6 6l12 12M18 6 6 18"], cap: true },
     check: { paths: ["m5 12.5 4.5 4.5L19 7"], cap: true },
+    download: { paths: ["M12 4v11M7 10.5l5 5 5-5M5 20h14"], cap: true },
   };
 </script>
 

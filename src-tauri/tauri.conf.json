@@ -39,5 +39,16 @@
         ]
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZEODAyNURBREFCMEVBRTgKUldUbzZyRGEyaVdBL2JsNjZpb0RrQ0cyUmcwMTllem0rb1FzK2V0UHBJVitqTlMwMmVyamtQbDcK",
+      "endpoints": [
+        "https://github.com/crazymesut/mahzen/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
