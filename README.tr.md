@@ -266,3 +266,7 @@ git push origin v0.1.0
 ```
 
 Sürüm numarası etiketten alınır; sürüm çıkarmak için `tauri.conf.json` dosyasını değiştirmek gerekmez.
+
+## Lisans
+
+[MIT](LICENSE)

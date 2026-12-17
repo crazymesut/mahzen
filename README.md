@@ -266,3 +266,7 @@ git push origin v0.1.0
 ```
 
 The version comes from the tag, so `tauri.conf.json` does not need to change for a release.
+
+## License
+
+[MIT](LICENSE)
