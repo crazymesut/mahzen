@@ -11,15 +11,14 @@
 
   const key = $derived(groupKey(group.project));
   // A search opens every matching group so results are never hidden.
-  const open = $derived(store.query.trim() !== "" || !store.closedGroups.includes(key));
+  const open = $derived(store.query.trim() !== "" || store.openGroups.includes(key));
   const total = $derived(group.containers.length);
   const busy = $derived(store.busy.includes(key));
 
   function toggle() {
-    store.closedGroups = store.closedGroups.includes(key)
-      ? store.closedGroups.filter((k) => k !== key)
-      : [...store.closedGroups, key];
-    store.persist();
+    store.openGroups = store.openGroups.includes(key)
+      ? store.openGroups.filter((k) => k !== key)
+      : [...store.openGroups, key];
   }
 
   function run(action: Action) {

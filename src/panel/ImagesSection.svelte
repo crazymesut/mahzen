@@ -25,7 +25,6 @@
 
   function toggle() {
     store.imagesOpen = !store.imagesOpen;
-    store.persist();
   }
 </script>
 

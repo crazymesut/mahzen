@@ -68,7 +68,6 @@
 
   function setFilter(filter: "running" | "all") {
     store.filter = filter;
-    store.persist();
   }
 
   function onKeydown(event: KeyboardEvent) {

@@ -1,27 +1,11 @@
 /**
- * Panel state: what the core reports (engine, containers, images) plus UI choices
- * that survive a restart (filter, collapsed groups). Actions report failures in
+ * Panel state: what the core reports (engine, containers, images) plus the UI
+ * choices of this session. Every launch starts the same way: running containers
+ * only, every group and the images section collapsed. Actions report failures in
  * `notice`, the bar above the footer.
  */
 import { containers, engine, errorMessage, events, images, settings } from "../lib/ipc";
 import type { ContainerList, EngineStatus, ImageList, Shell } from "../lib/types";
-
-const STORAGE_KEY = "mahzen.panel";
-
-interface Saved {
-  filter: "running" | "all";
-  closedGroups: string[];
-  imagesOpen: boolean;
-}
-
-function load(): Saved {
-  const fallback: Saved = { filter: "all", closedGroups: [], imagesOpen: true };
-  try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") };
-  } catch {
-    return fallback;
-  }
-}
 
 export type Notice = { kind: "error" | "info"; text: string };
 
@@ -31,9 +15,10 @@ class PanelStore {
   images = $state<ImageList>({ images: [], totalSize: 0, unused: 0, unusedSize: 0 });
   shell = $state<Shell>("auto");
   query = $state("");
-  filter = $state<"running" | "all">(load().filter);
-  closedGroups = $state<string[]>(load().closedGroups);
-  imagesOpen = $state(load().imagesOpen);
+  filter = $state<"running" | "all">("running");
+  /** Groups the user opened; every other group is collapsed. */
+  openGroups = $state<string[]>([]);
+  imagesOpen = $state(false);
   expanded = $state<string | null>(null);
   /** Ids of containers with an action in flight. */
   busy = $state<string[]>([]);
@@ -44,11 +29,6 @@ class PanelStore {
 
   get running(): boolean {
     return this.status.state === "running";
-  }
-
-  persist() {
-    const saved: Saved = { filter: this.filter, closedGroups: this.closedGroups, imagesOpen: this.imagesOpen };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
   }
 
   async start() {
