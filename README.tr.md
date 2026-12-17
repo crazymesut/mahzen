@@ -52,11 +52,11 @@ brew install --cask crazymesut/mahzen/mahzen
 open -a Mahzen
 ```
 
-Homebrew `No checksum defined for cask 'mahzen'` uyarısı verir: cask her zaman son sürümü kurduğu için karşılaştırılacak sabit bir sağlama toplamı yoktur. Bu beklenen bir durumdur.
+Homebrew uygulamayı yalnızca indirilen dosya cask'teki SHA256 sağlama toplamıyla eşleşirse kurar; bu değer her sürümde güncellenir.
 
-Ya da elle: `Mahzen-macos.zip` dosyasını indirip aç, `Mahzen.app` uygulamasını Uygulamalar klasörüne taşı ve ilk açılıştan önce aşağıdaki komutları çalıştır.
+Ya da elle: sürümden `Mahzen-macos.zip` ve `SHA256SUMS.txt` dosyalarını indir, zip'i `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` ile doğrula (`Mahzen-macos.zip: OK` yazmalı), aç, `Mahzen.app` uygulamasını Uygulamalar klasörüne taşı ve ilk açılıştan önce aşağıdaki komutları çalıştır.
 
-> **Uygulama Apple onaylı (notarized) değil.** Homebrew indirme işaretini kendisi kaldırır. macOS yine de Mahzen'in "açılamadığını" ya da "hasarlı" olduğunu söylerse, veya uygulama açılır açılmaz kapanırsa şunu çalıştır:
+> **Uygulama Apple onaylı (notarized) değil.** Homebrew önce sağlama toplamını denetler, ardından indirme işaretini kendisi kaldırır. macOS yine de Mahzen'in "açılamadığını" ya da "hasarlı" olduğunu söylerse, veya uygulama açılır açılmaz kapanırsa şunu çalıştır:
 >
 > ```sh
 > # Mahzen açıksa kapat ve kapanması için biraz bekle

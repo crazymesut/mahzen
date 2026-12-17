@@ -52,11 +52,11 @@ brew install --cask crazymesut/mahzen/mahzen
 open -a Mahzen
 ```
 
-Homebrew prints `No checksum defined for cask 'mahzen'`: the cask always installs the latest release, so there is no fixed checksum to compare. That is expected.
+Homebrew installs the app only if the download matches the SHA256 checksum in the cask, which each release updates.
 
-Or by hand: download `Mahzen-macos.zip`, open it, move `Mahzen.app` to the Applications folder, and run the commands below before the first launch.
+Or by hand: download `Mahzen-macos.zip` and `SHA256SUMS.txt` from the release, check the zip with `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` (it should print `Mahzen-macos.zip: OK`), open it, move `Mahzen.app` to the Applications folder, and run the commands below before the first launch.
 
-> **The app is not notarized by Apple.** Homebrew clears the download flag for you. If macOS still says Mahzen "can't be opened" or "is damaged", or it quits as soon as it starts, run:
+> **The app is not notarized by Apple.** Homebrew checks the checksum, then clears the download flag for you. If macOS still says Mahzen "can't be opened" or "is damaged", or it quits as soon as it starts, run:
 >
 > ```sh
 > # Quit Mahzen if it is running, and give it a moment to close
