@@ -12,10 +12,23 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Lint and test on every system, side by side with the builds below.
   check:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: System libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -29,8 +42,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+        if: runner.os == 'macOS'
       - run: pnpm build
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
@@ -38,7 +53,6 @@ jobs:
         working-directory: src-tauri
 
   macos:
-    needs: check
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +69,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - name: Build universal app
         run: pnpm tauri build --target universal-apple-darwin --bundles app --config "{\"version\":\"$(scripts/version.sh)\"}"
@@ -68,7 +83,6 @@ jobs:
           path: out/*
 
   windows:
-    needs: check
     runs-on: windows-latest
     defaults:
       run:
@@ -86,11 +100,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          cache-on-failure: true
       - run: pnpm install --frozen-lockfile
-      - run: cargo clippy --all-targets -- -D warnings
-        working-directory: src-tauri
-      - run: cargo test
-        working-directory: src-tauri
       - name: Build installers
         run: pnpm tauri build --bundles nsis,msi --config "{\"version\":\"$(scripts/version.sh)\"}"
       - name: Collect
@@ -104,7 +115,6 @@ jobs:
           path: out/*
 
   linux:
-    needs: check
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -123,11 +133,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          cache-on-failure: true
       - run: pnpm install --frozen-lockfile
-      - run: cargo clippy --all-targets -- -D warnings
-        working-directory: src-tauri
-      - run: cargo test
-        working-directory: src-tauri
       - name: Build packages
         run: pnpm tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$(scripts/version.sh)\"}"
       - name: Collect
@@ -142,7 +149,7 @@ jobs:
           path: out/*
 
   release:
-    needs: [macos, windows, linux]
+    needs: [check, macos, windows, linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

@@ -190,6 +190,8 @@ pub fn is_installed(spec: &ProviderSpec, env: &Env) -> bool {
 }
 
 /// Quotes a value safely for a POSIX shell using single quotes.
+// Windows uses its own `.cmd` script instead.
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn sh_quote(value: &str) -> String {
     if !value.is_empty()
         && value
@@ -203,6 +205,8 @@ pub fn sh_quote(value: &str) -> String {
 
 /// Script the terminal runs on macOS and Linux: completes `PATH`, pins the engine
 /// socket with `DOCKER_HOST` and hands over to `docker exec`.
+// Windows uses its own `.cmd` script instead.
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn unix_exec_script(args: &[String], docker_host: Option<&str>, env: &Env) -> String {
     let mut script = String::from("#!/bin/sh\n# Created by Mahzen.\n");
     let path = env
