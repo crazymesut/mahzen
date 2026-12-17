@@ -75,7 +75,10 @@ pub fn choose<'a>(
         return Some(chosen);
     }
     if let Some(host) = connected_host {
-        let serving: Vec<&ProviderInfo> = providers.iter().filter(|p| p.host == host).collect();
+        let serving: Vec<&ProviderInfo> = providers
+            .iter()
+            .filter(|p| same_host(&p.host, host))
+            .collect();
         if let Some(provider) = serving
             .iter()
             .find(|p| p.installed)
@@ -85,6 +88,33 @@ pub fn choose<'a>(
         }
     }
     providers.iter().find(|p| p.installed)
+}
+
+/// Whether two Docker addresses reach the same engine. Unix sockets are compared by
+/// their resolved path, so `/var/run/docker.sock` linked to OrbStack's socket counts as
+/// OrbStack's.
+pub fn same_host(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    match (a.strip_prefix("unix://"), b.strip_prefix("unix://")) {
+        (Some(a), Some(b)) => match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// The provider whose socket this address is, if it is one of theirs.
+pub fn owner<'a>(providers: &'a [ProviderInfo], host: &str) -> Option<&'a ProviderInfo> {
+    providers.iter().find(|p| same_host(&p.host, host))
+}
+
+/// Whether an engine reached on `host` can be the given provider's: its own socket, or
+/// an address no other provider owns (`DOCKER_HOST`, the system socket).
+pub fn may_serve(provider: &ProviderInfo, providers: &[ProviderInfo], host: &str) -> bool {
+    owner(providers, host).is_none_or(|owner| owner.id == provider.id)
 }
 
 /// Runs a start/stop command and turns a failure into a message that names the
@@ -180,6 +210,38 @@ mod tests {
                 .id,
             "colima"
         );
+    }
+
+    #[test]
+    fn a_socket_belongs_to_its_provider_only() {
+        let providers = sample();
+        let colima = &providers[0];
+        assert!(may_serve(colima, &providers, "unix:///c.sock"));
+        assert!(!may_serve(colima, &providers, "unix:///o.sock"));
+        // Addresses no provider owns may be any provider's engine.
+        assert!(may_serve(colima, &providers, "tcp://10.0.0.1:2375"));
+        assert_eq!(owner(&providers, "unix:///o.sock").unwrap().id, "orbstack");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_socket_is_its_targets() {
+        let dir = std::env::temp_dir().join(format!("mahzen-sock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("orb.sock");
+        let link = dir.join("docker.sock");
+        std::fs::write(&target, b"").unwrap();
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let target = format!("unix://{}", target.display());
+        let link = format!("unix://{}", link.display());
+        assert!(same_host(&link, &target));
+        let providers = vec![provider("orbstack", &target, true)];
+        assert_eq!(
+            choose(&providers, None, Some(&link)).unwrap().id,
+            "orbstack"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

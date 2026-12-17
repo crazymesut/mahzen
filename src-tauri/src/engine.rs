@@ -163,20 +163,30 @@ pub fn spawn_monitor(app: AppHandle) {
 
 /// Checks the engine once: keeps a connection that still answers, otherwise looks
 /// for one, and tells the rest of the app when the engine came or went.
+///
+/// When a provider is picked in the settings, the engine is that provider's: its own
+/// socket comes first, and sockets of other providers are never used, so two engines
+/// running side by side (Colima and OrbStack) cannot be mistaken for each other.
 pub async fn check(app: &AppHandle) {
     let engine = app.state::<Engine>();
     let _guard = engine.check_lock.lock().await;
 
+    let settings = app.state::<SettingsStore>().get();
+    let providers = providers::list(&engine.env, &settings);
+    let pinned = settings
+        .provider
+        .as_deref()
+        .and_then(|id| providers.iter().find(|p| p.id == id));
+    let allowed = |host: &str| pinned.is_none_or(|p| providers::may_serve(p, &providers, host));
+
     let previous = engine.connection();
-    let alive = match &previous {
-        Some(connection) => answers(&connection.docker).await,
-        None => false,
-    };
-    let current = if alive {
-        previous.clone()
-    } else {
-        discover(&engine.env).await
-    };
+    let current = select(
+        &engine.env,
+        previous.clone(),
+        pinned.map(|p| p.host.as_str()),
+        &allowed,
+    )
+    .await;
     let changed = previous.as_ref().map(|c| &c.host) != current.as_ref().map(|c| &c.host);
     engine.set_connection(current.clone());
     // Publish first: loading the lists below can take a few seconds.
@@ -234,19 +244,48 @@ async fn answers(docker: &Docker) -> bool {
     )
 }
 
-/// Tries the socket candidates in order and returns the first engine that answers.
-async fn discover(env: &Env) -> Option<Connection> {
+/// Picks the connection to use: the preferred provider's engine when it answers, else
+/// the current connection while it still answers and is allowed, else the first allowed
+/// socket candidate that answers.
+async fn select(
+    env: &Env,
+    previous: Option<Connection>,
+    preferred: Option<&str>,
+    allowed: &impl Fn(&str) -> bool,
+) -> Option<Connection> {
+    if let Some(host) = preferred
+        && previous.as_ref().is_none_or(|c| c.host != host)
+        && let Some(connection) = try_host(host).await
+    {
+        return Some(connection);
+    }
+    if let Some(connection) = previous.filter(|c| allowed(&c.host))
+        && answers(&connection.docker).await
+    {
+        return Some(connection);
+    }
+    let mut hosts: Vec<String> = preferred.map(str::to_string).into_iter().collect();
     for candidate in platform::socket_candidates(env) {
-        if let Some(path) = candidate.unix_path()
-            && !Path::new(path).exists()
-        {
-            continue;
+        if !hosts.contains(&candidate.host) {
+            hosts.push(candidate.host);
         }
-        if let Some(connection) = connect(&candidate.host).await {
+    }
+    for host in hosts.iter().filter(|h| allowed(h)) {
+        if let Some(connection) = try_host(host).await {
             return Some(connection);
         }
     }
     None
+}
+
+/// Connects to an address, skipping unix sockets whose file is missing.
+async fn try_host(host: &str) -> Option<Connection> {
+    if let Some(path) = host.strip_prefix("unix://")
+        && !Path::new(path).exists()
+    {
+        return None;
+    }
+    connect(host).await
 }
 
 async fn connect(host: &str) -> Option<Connection> {
@@ -333,11 +372,19 @@ async fn switch(app: &AppHandle, provider: &ProviderInfo, on: bool) -> Result<()
     providers::run(command, &env).await?;
 
     // Some commands return before the engine is up or down (`open -a Docker`).
+    // Only this provider's engine counts: another one still running (or coming up)
+    // must not make a stop look stuck or a start look done.
+    let settings = app.state::<SettingsStore>().get();
+    let providers = providers::list(&env, &settings);
     let limit = if on { START_LIMIT } else { STOP_LIMIT };
     let deadline = Instant::now() + limit;
     loop {
         check(app).await;
-        if app.state::<Engine>().connection().is_some() == on {
+        let serving = app
+            .state::<Engine>()
+            .connection()
+            .is_some_and(|c| providers::may_serve(provider, &providers, &c.host));
+        if serving == on {
             return Ok(());
         }
         if Instant::now() >= deadline {
