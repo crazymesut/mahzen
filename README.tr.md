@@ -41,24 +41,48 @@ Dosyaları [son sürüm](https://github.com/crazymesut/mahzen/releases/latest) s
 
 ### macOS (11 Big Sur veya üstü)
 
-Homebrew ile:
+Aynı uygulama hem Apple Silicon hem Intel Mac'lerde çalışır. [Homebrew](https://brew.sh) ile kur:
 
 ```sh
+# Mahzen tap'ini ekle ve uygulamayı kur
 brew tap crazymesut/mahzen https://github.com/crazymesut/mahzen
 brew install --cask crazymesut/mahzen/mahzen
+
+# Çalıştır
+open -a Mahzen
 ```
 
-Ya da elle: `Mahzen-macos.zip` dosyasını indirip aç, `Mahzen.app` uygulamasını Uygulamalar klasörüne taşı. Aynı uygulama hem Apple Silicon hem Intel Mac'lerde çalışır.
+Homebrew `No checksum defined for cask 'mahzen'` uyarısı verir: cask her zaman son sürümü kurduğu için karşılaştırılacak sabit bir sağlama toplamı yoktur. Bu beklenen bir durumdur.
 
-> **Uygulama imzasız.** İlk açılışta Sistem Ayarları › Gizlilik ve Güvenlik bölümünden izin ver veya şu komutu çalıştır:
+Ya da elle: `Mahzen-macos.zip` dosyasını indirip aç, `Mahzen.app` uygulamasını Uygulamalar klasörüne taşı ve ilk açılıştan önce aşağıdaki komutları çalıştır.
+
+> **Uygulama Apple onaylı (notarized) değil.** Homebrew indirme işaretini kendisi kaldırır. macOS yine de Mahzen'in "açılamadığını" ya da "hasarlı" olduğunu söylerse, veya uygulama açılır açılmaz kapanırsa şunu çalıştır:
 >
 > ```sh
-> xattr -dr com.apple.quarantine /Applications/Mahzen.app
+> # Mahzen açıksa kapat ve kapanması için biraz bekle
+> osascript -e 'quit app "Mahzen"'; sleep 3
+>
+> # İndirme işaretlerini temizle ve uygulamayı bu Mac'te yeniden imzala
+> xattr -cr /Applications/Mahzen.app
+> codesign --force --deep --sign - /Applications/Mahzen.app
+>
+> # Kontrol: "valid on disk" ve "satisfies its Designated Requirement" yazmalı
+> codesign --verify --deep --strict --verbose=1 /Applications/Mahzen.app
+>
+> open -a Mahzen
 > ```
 >
-> Homebrew ile kurduysan bu adım kendiliğinden yapılır.
+> `xattr` `Operation not permitted` derse macOS uygulamayı ilk açılıştan sonra hâlâ denetliyordur: birkaç saniye bekleyip yeniden çalıştır.
+>
+> Sistem Ayarları › Gizlilik ve Güvenlik › Yine de Aç yoluyla da izin verebilirsin. Gatekeeper'ı kapatmaya (`spctl --master-disable`) gerek yok.
 
-Mahzen'in Dock simgesi yoktur. Menü çubuğundaki küpe bak.
+Kurulu sürümü görmek için:
+
+```sh
+mdls -name kMDItemVersion /Applications/Mahzen.app
+```
+
+Mahzen'in Dock simgesi yoktur. Menü çubuğundaki küpe bak ya da **⌘⌥D** kısayoluna bas. Kendini günceller: yeni sürüm çıkınca bildirim gösterir ve panelin üstünde **Güncelle** düğmesi açar, `brew upgrade` gerekmez.
 
 ### Windows (10 veya 11)
 
@@ -196,7 +220,7 @@ Varsayılan başlatma ve durdurma komutları:
 
 ## Kaldırma
 
-- Homebrew: `brew uninstall --cask mahzen` (ayarları da silmek için `--zap` ekle).
+- Homebrew: `brew uninstall --cask mahzen` (ayarları da silmek için `--zap` ekle), ardından `brew untap crazymesut/mahzen`.
 - macOS'ta elle: Mahzen'den çık, `Mahzen.app` uygulamasını sil; istersen `~/Library/Application Support/net.mesutkurt.mahzen` klasörünü de sil.
 - Windows: Ayarlar › Uygulamalar › Mahzen › Kaldır.
 - Linux: `sudo apt remove mahzen` veya `sudo dnf remove mahzen`; AppImage kullandıysan dosyayı sil.
