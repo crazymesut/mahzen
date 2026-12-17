@@ -23,10 +23,21 @@
       .catch((error) => console.error("Cam görünümü sorgulanamadı:", error));
   });
 
+  // "Çıkış" uygulamayı tamamen kapatır; yanlışlıkla basılmasın diye önce onay istenir.
+  let confirmingQuit = $state(false);
+
   function onKeydown(event: KeyboardEvent) {
-    if (event.key === "Escape") {
-      panel.hide().catch((error) => console.error("Panel gizlenemedi:", error));
+    if (event.key !== "Escape") return;
+    // Onay açıkken Esc yalnızca onayı kapatır, panel açık kalır.
+    if (confirmingQuit) {
+      confirmingQuit = false;
+      return;
     }
+    closePanel();
+  }
+
+  function closePanel() {
+    panel.hide().catch((error) => console.error("Panel gizlenemedi:", error));
   }
 
   function quit() {
@@ -34,7 +45,8 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<!-- Panel gizlenince yarım kalan onay bir sonraki açılışta karşına çıkmasın. -->
+<svelte:window onkeydown={onKeydown} onblur={() => (confirmingQuit = false)} />
 
 <main class="panel" bind:this={root}>
   <header class="head">
@@ -52,12 +64,32 @@
 
   <footer class="foot">
     <span class="summary"></span>
-    <button class="quit" onclick={quit}>Çıkış</button>
+    <button class="foot-btn" onclick={closePanel} title="Paneli gizler (Esc)">Kapat</button>
+    <button class="foot-btn" onclick={() => (confirmingQuit = true)} title="Mahzen'i tamamen kapatır">
+      Çıkış
+    </button>
   </footer>
+
+  {#if confirmingQuit}
+    <div class="backdrop">
+      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="quit-q" aria-describedby="quit-d">
+        <h2 id="quit-q" class="dialog-title">Çıkmak istediğine emin misin?</h2>
+        <p id="quit-d" class="dialog-text">
+          Simge menü çubuğundan kalkar. Çalışan konteynerler etkilenmez.
+        </p>
+        <div class="dialog-actions">
+          <button class="dialog-btn" onclick={() => (confirmingQuit = false)}>Vazgeç</button>
+          <!-- svelte-ignore a11y_autofocus -->
+          <button class="dialog-btn primary" onclick={quit} autofocus>Evet, çık</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </main>
 
 <style>
   .panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
@@ -137,10 +169,76 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .quit {
+  .foot-btn {
+    flex: none;
     height: 28px;
     padding: 0 10px;
     border-radius: 7px;
     font-size: 12.5px;
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: var(--backdrop);
+    border-radius: inherit;
+  }
+
+  .dialog {
+    width: 100%;
+    max-width: 300px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px;
+    text-align: center;
+    background: var(--dialog-bg);
+    border: 1px solid var(--surface-border);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(20, 30, 50, 0.28);
+  }
+
+  .dialog-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+
+  .dialog-text {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
+
+  .dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .dialog-btn {
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .dialog-btn.primary {
+    border-color: transparent;
+    background: var(--danger-solid);
+    color: #fff;
+  }
+
+  .dialog-btn.primary:hover {
+    filter: brightness(1.08);
   }
 </style>

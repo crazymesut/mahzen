@@ -21,6 +21,13 @@
   --hover: rgba(0, 0, 0, 0.07);
 
   --accent: #0b64d8;
+  /* Tasarımdaki silme düğmesi rengi. */
+  --danger: #c62828;
+  /* Beyaz yazılı dolu düğmeler için; iki temada da yeterli karşıtlık verir. */
+  --danger-solid: #c62828;
+
+  --backdrop: rgba(20, 24, 32, 0.28);
+  --dialog-bg: #fff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -36,6 +43,11 @@
     --hover: rgba(255, 255, 255, 0.1);
 
     --accent: #6cb2ff;
+    /* Log penceresindeki hata rengi. */
+    --danger: #ff9a92;
+
+    --backdrop: rgba(0, 0, 0, 0.45);
+    --dialog-bg: #2a2e36;
   }
 }
 
