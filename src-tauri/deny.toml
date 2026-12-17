@@ -1,0 +1,57 @@
+# cargo-deny policy for the Rust dependency tree, checked in CI by .github/workflows/security.yml.
+# Run it locally with `cargo deny check` in src-tauri.
+
+[graph]
+# Only the systems Mahzen ships for, so mobile-only crates don't count.
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+]
+all-features = true
+
+[advisories]
+# Known vulnerabilities, unmaintained crates and yanked releases, from the RustSec database.
+# To accept an advisory, add its id with a reason, e.g.
+#   { id = "RUSTSEC-0000-0000", reason = "only reachable through X, which we don't use" },
+ignore = []
+unmaintained = "workspace"
+yanked = "deny"
+
+[licenses]
+# Mahzen is MIT; every dependency's license must be one of these. MPL-2.0 is file-level
+# copyleft: it only binds changes to those crates' own files, which we don't make.
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# Mahzen itself isn't published to crates.io.
+ignore = true
+
+[bans]
+# Tauri pulls in two or three versions of some crates; that is not a security matter.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# Only crates.io; a git or other-registry dependency must be added here on purpose.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
