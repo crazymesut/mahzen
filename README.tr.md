@@ -101,6 +101,16 @@ Sistemine uygun paketi indir:
 - Linux'ta tepsi simgesine tıklamak paneli açmaz. Paneli simgenin menüsünden (**Paneli aç**) veya **Ctrl+Alt+D** ile aç.
 - GNOME, tepsi simgelerini varsayılan olarak gizler. [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) eklentisini kur. Ubuntu'da bu eklenti hazır gelir.
 - Docker bir sistem servisi olarak çalışıyorsa başlatırken ve durdururken yönetici parolası sorulur (`pkexec systemctl`).
+- `.deb` ve `.rpm` paketleri ihtiyaç duyduklarını (WebKitGTK, GTK ve tepsi kütüphanesi) kendileri kurar; ayrıca bir şey kurman gerekmez. AppImage kütüphanelerini içinde taşır ve `libfuse2` istemez, ama `fusermount` komutuna ihtiyaç duyar. Çoğu masaüstünde bu komut hazır gelir; AppImage `No suitable fusermount binary found` hatasıyla durursa FUSE 3'ü kur ya da FUSE olmadan çalıştır:
+
+  ```sh
+  sudo apt install fuse3        # Debian, Ubuntu
+  sudo dnf install fuse3        # Fedora
+  sudo zypper install fuse3     # openSUSE
+
+  # ya da FUSE olmadan:
+  ./Mahzen_*.AppImage --appimage-extract-and-run
+  ```
 
 ## İlk açılış
 
