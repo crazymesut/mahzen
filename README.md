@@ -1,5 +1,7 @@
 # Mahzen
 
+**Your Docker. One click away.**
+
 **English** · [Türkçe](README.tr.md)
 
 Mahzen runs your Docker engine and containers from the menu bar. Start or stop the engine with one switch, see your compose projects at a glance, read logs, open a shell, and free up disk space without opening a terminal or a heavy dashboard.
