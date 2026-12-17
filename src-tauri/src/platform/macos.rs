@@ -210,7 +210,9 @@ mod glue {
 mod tests {
     use super::*;
 
+    // Paths are joined with the separator of the build machine: `\` on Windows.
     #[test]
+    #[cfg_attr(target_os = "windows", ignore = "Unix paths")]
     fn sockets_follow_the_documented_order() {
         let env = Env {
             home: PathBuf::from("/Users/ali"),
