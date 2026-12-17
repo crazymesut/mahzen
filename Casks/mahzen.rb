@@ -7,6 +7,8 @@ cask "mahzen" do
   desc "Docker engine and containers from the menu bar"
   homepage "https://github.com/crazymesut/mahzen"
 
+  # Mahzen updates itself from GitHub releases; Homebrew leaves upgrades to it.
+  auto_updates true
   depends_on macos: ">= :big_sur"
 
   app "Mahzen.app"
