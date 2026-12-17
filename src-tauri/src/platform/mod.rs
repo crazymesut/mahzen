@@ -231,23 +231,58 @@ pub fn unix_exec_script(args: &[String], docker_host: Option<&str>, env: &Env) -
 }
 
 /// Writes the exec script to the temp folder and returns its path.
+///
+/// The temp folder can be shared with other users (`/tmp` on Linux), so the file is
+/// always created new: a file or link someone placed at the same name beforehand is
+/// never opened, and nobody else can read or change the script before it runs.
 pub fn write_temp_script(content: &str, extension: &str) -> Result<PathBuf, String> {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    write_new_script(&std::env::temp_dir(), content, extension)
+}
 
-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "mahzen-exec-{}-{n}.{extension}",
-        std::process::id()
-    ));
-    std::fs::write(&path, content).map_err(|error| script_error(&path, &error))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))
-            .map_err(|error| script_error(&path, &error))?;
+fn write_new_script(dir: &Path, content: &str, extension: &str) -> Result<PathBuf, String> {
+    use std::io::Write;
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    // Picked once per run, so other users cannot guess the names ahead of time.
+    static SALT: OnceLock<u32> = OnceLock::new();
+    const ATTEMPTS: u32 = 32;
+
+    let salt = *SALT.get_or_init(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.subsec_nanos())
+    });
+    let mut last_error = None;
+    for _ in 0..ATTEMPTS {
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path = dir.join(format!(
+            "mahzen-exec-{}-{salt:x}-{n}.{extension}",
+            std::process::id()
+        ));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o700);
+        }
+        match options.open(&path) {
+            Ok(mut file) => {
+                file.write_all(content.as_bytes())
+                    .map_err(|error| script_error(&path, &error))?;
+                return Ok(path);
+            }
+            // Taken, by an earlier script or by someone else: try the next name.
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                last_error = Some((path, error));
+            }
+            Err(error) => return Err(script_error(&path, &error)),
+        }
     }
-    Ok(path)
+    let (path, error) = last_error.expect("at least one attempt was made");
+    Err(script_error(&path, &error))
 }
 
 /// Message for a terminal app that could not be opened.
@@ -344,5 +379,48 @@ mod tests {
             script.contains("export DOCKER_HOST=unix:///Users/ali/.colima/default/docker.sock\n")
         );
         assert!(script.ends_with("exec docker exec -it divan-app-1 sh\n"));
+    }
+
+    #[test]
+    fn temp_script_is_private_and_never_reuses_a_name() {
+        let dir = std::env::temp_dir().join(format!("mahzen-script-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = write_new_script(&dir, "echo one", "sh").unwrap();
+        let second = write_new_script(&dir, "echo two", "sh").unwrap();
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "echo one");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&first).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn temp_script_does_not_follow_a_planted_link() {
+        let dir = std::env::temp_dir().join(format!("mahzen-link-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("victim.txt");
+        std::fs::write(&target, "keep").unwrap();
+        // Whatever name comes next is taken by a link to someone else's file.
+        let probe = write_new_script(&dir, "", "sh").unwrap();
+        let name = probe.file_name().unwrap().to_string_lossy().into_owned();
+        let (prefix, rest) = name.rsplit_once('-').unwrap();
+        let n: u32 = rest.trim_end_matches(".sh").parse().unwrap();
+        for next in n + 1..n + 8 {
+            let _ = std::os::unix::fs::symlink(&target, dir.join(format!("{prefix}-{next}.sh")));
+        }
+        let script = write_new_script(&dir, "echo hi", "sh").unwrap();
+        assert!(
+            !std::fs::symlink_metadata(&script)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

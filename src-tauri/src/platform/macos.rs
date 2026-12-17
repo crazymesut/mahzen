@@ -103,8 +103,15 @@ pub fn shell_process(command: &str) -> tokio::process::Command {
 fn warp_launch_config(script: &str, home: &str) -> String {
     format!(
         "---\nname: Mahzen exec\nwindows:\n  - tabs:\n      - title: Mahzen\n        layout:\n          \
-         cwd: \"{home}\"\n          commands:\n            - exec: \"{script}\"\n"
+         cwd: {}\n          commands:\n            - exec: {}\n",
+        yaml_string(home),
+        yaml_string(script)
     )
+}
+
+/// Quotes a value as a YAML double-quoted string; a JSON string is one.
+fn yaml_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into())
 }
 
 /// Escapes a value for use inside an AppleScript string literal.
@@ -262,5 +269,17 @@ mod tests {
         let config = warp_launch_config("/tmp/x.command", "/Users/ali");
         assert!(config.contains("- exec: \"/tmp/x.command\""));
         assert!(config.contains("cwd: \"/Users/ali\""));
+    }
+
+    #[test]
+    fn warp_config_escapes_quotes_and_line_breaks() {
+        let config = warp_launch_config("/tmp/x.command", "/Users/a\"b\nexec: evil");
+        assert!(config.contains(r#"cwd: "/Users/a\"b\nexec: evil""#));
+        // The line break stays inside the string: no extra key starts a line.
+        assert!(
+            !config
+                .lines()
+                .any(|line| line.trim_start().starts_with("exec:"))
+        );
     }
 }
