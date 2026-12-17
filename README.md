@@ -101,6 +101,16 @@ Download the package for your system:
 - On Linux, clicking the tray icon does not open the panel. Open it from the icon's menu (**Open panel**) or with **Ctrl+Alt+D**.
 - GNOME hides tray icons by default. Install the [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) extension. Ubuntu ships with it already.
 - When Docker runs as a system service, starting or stopping it asks for your password (`pkexec systemctl`).
+- The `.deb` and `.rpm` packages pull in what they need (WebKitGTK, GTK and the tray library); there is nothing else to install. The AppImage carries its libraries and does not need `libfuse2`, but it does need the `fusermount` command. Most desktops have it; if the AppImage stops with `No suitable fusermount binary found`, install FUSE 3 or run it without FUSE:
+
+  ```sh
+  sudo apt install fuse3        # Debian, Ubuntu
+  sudo dnf install fuse3        # Fedora
+  sudo zypper install fuse3     # openSUSE
+
+  # or, without FUSE:
+  ./Mahzen_*.AppImage --appimage-extract-and-run
+  ```
 
 ## First run
 
