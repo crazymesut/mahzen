@@ -1,8 +1,13 @@
 name: CI
 
-# Started by hand from the Actions tab (or `gh workflow run ci.yml -f os=windows`):
-# lints, tests and packages one system, or all three, without making a release.
+# Lints, tests and packages the app without making a release. Pushes to main and pull
+# requests into main check all three systems; started by hand from the Actions tab (or
+# `gh workflow run ci.yml -f os=windows`) it checks one system, or all three.
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       os:
@@ -14,6 +19,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request makes its older run pointless. Runs on main and manual
+# runs are left to finish, so every commit on main keeps its result.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -22,7 +33,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.os == 'all' && '["windows","linux","macos"]' || format('["{0}"]', inputs.os)) }}
+        # `inputs.os` is empty outside a manual run: pushes and pull requests check all three.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.os != 'all' && format('["{0}"]', inputs.os) || '["windows","linux","macos"]') }}
     runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || matrix.os == 'linux' && 'ubuntu-22.04' || 'macos-latest' }}
     defaults:
       run:
@@ -65,7 +77,9 @@ jobs:
             macos) bundles=app ;;
           esac
           pnpm tauri build --bundles "$bundles"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      # Packages are kept only from manual runs; automatic runs just check that packaging works.
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mahzen-${{ matrix.os }}
           path: |
