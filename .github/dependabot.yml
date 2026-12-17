@@ -5,6 +5,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # All action updates in one PR, major ones too: they are SHA-pinned and CI checks
+    # them together, so one PR per action only adds noise.
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
