@@ -42,19 +42,19 @@ function list(): ContainerList {
   if (!engineOn) return { groups: [], running: 0, total: 0 };
   const groups = [
     {
-      project: "divan",
+      project: "shop",
       containers: [
-        container("divan-app-1", "divan:local", true, "divan", [[8080, 80], [9003, 9003]]),
-        container("divan-db-1", "postgres:16", true, "divan", [[5432, 5432]]),
+        container("shop-app-1", "shop:local", true, "shop", [[8080, 80], [9003, 9003]]),
+        container("shop-db-1", "postgres:16", true, "shop", [[5432, 5432]]),
       ],
     },
     {
-      project: "erp",
+      project: "crm",
       containers: [
-        container("erp-nginx-1", "nginx:1.27-alpine", true, "erp", [[8000, 80]]),
-        container("erp-queue-1", "erp-php:dev", false, "erp"),
-        container("erp-scheduler-1", "erp-php:dev", false, "erp"),
-        container("erp-soketi-1", "quay.io/soketi/soketi:1.6.1-16-debian", false, "erp", [[6001, 6001]]),
+        container("crm-nginx-1", "nginx:1.27-alpine", true, "crm", [[8000, 80]]),
+        container("crm-queue-1", "crm-php:dev", false, "crm"),
+        container("crm-scheduler-1", "crm-php:dev", false, "crm"),
+        container("crm-soketi-1", "quay.io/soketi/soketi:1.6.1-16-debian", false, "crm", [[6001, 6001]]),
       ],
     },
     { project: null, containers: [container("mailpit", "axllent/mailpit", true, null, [[8025, 8025]])] },
@@ -66,11 +66,11 @@ function list(): ContainerList {
 function imageList(): ImageList {
   if (!engineOn) return { images: [], totalSize: 0, unused: 0, unusedSize: 0 };
   const rows: [string | null, number, string[]][] = [
-    ["divan:local", 1.2e9, ["divan-app-1"]],
-    ["erp-php:dev", 842e6, ["erp-queue-1", "erp-scheduler-1", "erp-worker-1"]],
-    ["postgres:16", 431e6, ["divan-db-1", "erp-db-1"]],
-    ["quay.io/soketi/soketi:1.6.1-16-debian", 310e6, ["erp-soketi-1"]],
-    ["nginx:1.27-alpine", 48e6, ["erp-nginx-1"]],
+    ["shop:local", 1.2e9, ["shop-app-1"]],
+    ["crm-php:dev", 842e6, ["crm-queue-1", "crm-scheduler-1", "crm-worker-1"]],
+    ["postgres:16", 431e6, ["shop-db-1", "crm-db-1"]],
+    ["quay.io/soketi/soketi:1.6.1-16-debian", 310e6, ["crm-soketi-1"]],
+    ["nginx:1.27-alpine", 48e6, ["crm-nginx-1"]],
     ["axllent/mailpit", 24e6, ["mailpit"]],
     ["node:20-alpine", 135e6, []],
     [null, 612e6, []],
@@ -175,9 +175,9 @@ export function mockCall(command: string, args: Record<string, unknown> = {}): u
         running: c?.running,
         startedAt: new Date(Date.now() - (3 * 60 + 12) * 60_000).toISOString(),
         ports: c?.ports ?? [],
-        networks: [{ name: "divan_default", ip: "172.18.0.3" }],
-        composeFile: "~/Projects/divan/compose.yaml",
-        domains: c?.name === "divan-app-1" ? ["http://divan.localhost"] : [],
+        networks: [{ name: "shop_default", ip: "172.18.0.3" }],
+        composeFile: "~/Projects/shop/compose.yaml",
+        domains: c?.name === "shop-app-1" ? ["http://shop.localhost"] : [],
       };
     }
     case "settings_get":
@@ -195,10 +195,10 @@ export function mockCall(command: string, args: Record<string, unknown> = {}): u
         emit("logs:lines", lines);
       }, 50);
       return {
-        title: "divan",
+        title: "shop",
         sources: [
-          { id: "id-divan-app-1", name: "divan-app-1", label: "app" },
-          { id: "id-divan-db-1", name: "divan-db-1", label: "db" },
+          { id: "id-shop-app-1", name: "shop-app-1", label: "app" },
+          { id: "id-shop-db-1", name: "shop-db-1", label: "db" },
         ],
         focus: null,
       };
