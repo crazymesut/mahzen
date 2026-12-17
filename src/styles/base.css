@@ -3,7 +3,7 @@
 html,
 body {
   margin: 0;
-  /* Pencere saydamdır; köşelerin dışı ve cam malzeme buradan görünür. */
+  /* The panel window is transparent; the rounded corners and the material show here. */
   background: transparent;
 }
 
@@ -17,21 +17,52 @@ body {
   -webkit-user-select: none;
 }
 
-button {
+button,
+input,
+select {
   margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+button {
   padding: 0;
   border: none;
   background: none;
-  color: inherit;
-  font: inherit;
   cursor: pointer;
 }
 
-button:hover {
-  background: var(--hover);
+button:hover:not(:disabled) {
+  background-color: var(--hover);
 }
 
-button:focus-visible {
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+input,
+select {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

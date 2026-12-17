@@ -1,22 +1,124 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
-
 /**
- * Rust tarafındaki bir komutu çağırır. Arayüz Tauri dışında (düz tarayıcıda)
- * önizlenirken komut atlanır ve `undefined` döner.
+ * Typed access to the Rust core: commands and events. Outside Tauri (a plain browser
+ * previewing the UI) commands and events are served by sample data from `mock.ts`.
  */
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T | undefined> {
-  if (!isTauri()) return undefined;
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import type {
+  Action,
+  AppInfo,
+  ContainerList,
+  Detail,
+  EngineStatus,
+  ImageList,
+  Locale,
+  LogLine,
+  LogSession,
+  LogTarget,
+  PruneSummary,
+  Settings,
+  SettingsView,
+  Stats,
+} from "./types";
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isTauri()) {
+    const { mockCall } = await import("./mock");
+    return mockCall(command, args) as T;
+  }
   return invoke<T>(command, args);
 }
 
+async function on<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
+  if (!isTauri()) {
+    const { mockListen } = await import("./mock");
+    return mockListen(event, handler as (payload: unknown) => void);
+  }
+  return listen<T>(event, (e) => handler(e.payload));
+}
+
+/** Turns a rejected command into the message the core wrote for the user. */
+export function errorMessage(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
 export const panel = {
-  /** Panelin arkasında cam malzeme var mı? */
-  glass: () => call<boolean>("panel_glass"),
   hide: () => call<void>("panel_hide"),
-  /** Pencereyi içeriğin yüksekliğine getirir (mantıksal piksel). */
+  /** Sizes the window to its content (logical pixels). */
   resize: (height: number) => call<void>("panel_resize", { height }),
 };
 
 export const app = {
+  info: () => call<AppInfo>("app_info_get"),
   quit: () => call<void>("app_quit"),
+  copy: (text: string) => call<void>("clipboard_write", { text }),
+  openUrl: (url: string) => call<void>("open_url", { url }),
+  openSettings: () => call<void>("settings_open"),
 };
+
+export const engine = {
+  status: () => call<EngineStatus>("engine_status"),
+  refresh: () => call<void>("engine_refresh"),
+  toggle: (on: boolean) => call<void>("engine_toggle", { on }),
+};
+
+export const containers = {
+  list: () => call<ContainerList>("containers_list"),
+  action: (id: string, action: Action) => call<void>("container_action", { id, action }),
+  groupAction: (project: string | null, action: Action) =>
+    call<void>("group_action", { project, action }),
+  stopAll: () => call<void>("containers_stop_all"),
+  detail: (id: string) => call<Detail>("container_detail", { id }),
+  watchStats: (id: string) => call<void>("stats_watch", { id }),
+  unwatchStats: (id: string) => call<void>("stats_unwatch", { id }),
+  exec: (id: string) => call<void>("exec_open", { id }),
+};
+
+export const images = {
+  list: () => call<ImageList>("images_list"),
+  remove: (id: string) => call<void>("image_remove", { id }),
+  prunePreview: () => call<PruneSummary>("images_prune_preview"),
+  prune: () => call<PruneSummary>("images_prune"),
+};
+
+export const logs = {
+  open: (target: LogTarget, focus: string | null) => call<void>("logs_open", { target, focus }),
+  subscribe: () => call<LogSession>("logs_subscribe"),
+  save: (name: string, text: string) => call<boolean>("logs_save", { name, text }),
+};
+
+export const settings = {
+  get: () => call<SettingsView>("settings_get"),
+  save: (value: Settings) => call<Settings>("settings_save", { settings: value }),
+};
+
+export const events = {
+  engineStatus: (handler: (status: EngineStatus) => void) => on("engine:status", handler),
+  containers: (handler: (list: ContainerList) => void) => on("containers:list", handler),
+  images: (handler: (list: ImageList) => void) => on("images:list", handler),
+  stats: (handler: (stats: Stats) => void) => on("container:stats", handler),
+  settingsChanged: (handler: (change: { settings: Settings; locale: Locale }) => void) =>
+    on("settings:changed", handler),
+  /** Log lines sent to this window only. */
+  logLines: async (handler: (lines: LogLine[]) => void): Promise<UnlistenFn> => {
+    if (!isTauri()) return on("logs:lines", handler);
+    return getCurrentWebviewWindow().listen<LogLine[]>("logs:lines", (e) => handler(e.payload));
+  },
+};
+
+/** Label of the window this UI runs in: `panel`, `settings` or `logs-<n>`. */
+export function windowLabel(): string {
+  if (!isTauri()) {
+    const view = new URLSearchParams(location.search).get("view");
+    return view === "logs" ? "logs-0" : (view ?? "panel");
+  }
+  return getCurrentWebviewWindow().label;
+}
+
+export async function setWindowTitle(title: string) {
+  if (isTauri()) await getCurrentWebviewWindow().setTitle(title);
+  else document.title = title;
+}

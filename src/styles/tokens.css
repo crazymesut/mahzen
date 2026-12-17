@@ -1,6 +1,6 @@
 /*
- * Tasarım değerleri. Açık tema "Docker MenuBar Rust tasarımı" tuvalindeki renklerin
- * aynısıdır; koyu tema aynı tuvaldeki Log penceresinin koyu paletinden türetildi.
+ * Design tokens. The light theme uses the colors of the design canvas as they are;
+ * the dark theme is derived from the dark palette of the canvas' log window.
  */
 :root {
   color-scheme: light dark;
@@ -18,16 +18,46 @@
   --panel-border: rgba(0, 0, 0, 0.1);
   --surface: #fff;
   --surface-border: #e3e6eb;
+  --row-border: #eceef2;
+  --group-bg: #f1f3f6;
+  --field-bg: #e9ecf0;
+  --segment-active: #fff;
+  --button-border: #d5dbe5;
   --hover: rgba(0, 0, 0, 0.07);
 
   --accent: #0b64d8;
-  /* Tasarımdaki silme düğmesi rengi. */
+  --chip-bg: #e8f1fd;
+  --ok: #22a559;
+  --ok-text: #15803d;
+  --ok-bg: #dcf3e4;
+  --ok-row: #f3fbf6;
+  --idle: #b8bec9;
+  --switch-off: #c4c9d2;
+  --amber: #b45309;
+  --amber-text: #9a4a07;
+  --amber-bg: #fdebd3;
+  --pill-text: #3d4452;
+  --pill-bg: #e3e7ee;
+  --chosen-row: #eef5ff;
+
+  --detail-bg: #f3f8ff;
+  --detail-border: #dbe6f5;
+  --track: #dfe5ee;
+  --code-bg: #1b1e24;
+  --code-text: #d7dce5;
+  --code-muted: #8b93a3;
+  --code-icon: #aab2c0;
+
+  /* The delete color of the design. */
   --danger: #c62828;
-  /* Beyaz yazılı dolu düğmeler için; iki temada da yeterli karşıtlık verir. */
+  /* Filled buttons with white text; enough contrast in both themes. */
   --danger-solid: #c62828;
+  --danger-bg: #fde8e8;
 
   --backdrop: rgba(20, 24, 32, 0.28);
   --dialog-bg: #fff;
+  --shortcut-bg: #eef0f4;
+  --shortcut-border: #d9dde3;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -40,21 +70,48 @@
     --panel-border: rgba(255, 255, 255, 0.14);
     --surface: #23272e;
     --surface-border: #2f343d;
+    --row-border: #2a2f37;
+    --group-bg: #262a31;
+    --field-bg: #2c3038;
+    --segment-active: #3a4150;
+    --button-border: #3a404b;
     --hover: rgba(255, 255, 255, 0.1);
 
     --accent: #6cb2ff;
-    /* Log penceresindeki hata rengi. */
+    --chip-bg: rgba(108, 178, 255, 0.14);
+    --ok: #3fcf7a;
+    --ok-text: #5ad18a;
+    --ok-bg: rgba(63, 207, 122, 0.16);
+    --ok-row: rgba(63, 207, 122, 0.07);
+    --idle: #5b6270;
+    --switch-off: #4a505c;
+    --amber: #f5b14c;
+    --amber-text: #f5b14c;
+    --amber-bg: rgba(245, 177, 76, 0.15);
+    --pill-text: #c3cad6;
+    --pill-bg: #343a45;
+    --chosen-row: rgba(108, 178, 255, 0.1);
+
+    --detail-bg: #1f2632;
+    --detail-border: #2c3a50;
+    --track: #343a45;
+    --code-bg: #121418;
+
+    /* The error color of the log window. */
     --danger: #ff9a92;
+    --danger-bg: rgba(255, 154, 146, 0.14);
 
     --backdrop: rgba(0, 0, 0, 0.45);
     --dialog-bg: #2a2e36;
+    --shortcut-bg: #2c3038;
+    --shortcut-border: #3a404b;
   }
 }
 
 /*
- * Cam görünümü: pencerenin arkasında sistemin bulanık malzemesi varken (macOS)
- * yüzeyler yarı saydam olur, böylece malzeme alttan görünür. Öznitelik yalnızca
- * efekt gerçekten uygulandıysa konur; aksi halde yukarıdaki opak renkler geçerlidir.
+ * Glass: while the system's blurred material sits behind the window (macOS), the
+ * surfaces become translucent so the material shows through. The attribute is set
+ * only when the effect was really applied; otherwise the opaque colors above hold.
  */
 :root[data-glass] {
   --panel-bg: rgba(246, 247, 249, 0.58);
