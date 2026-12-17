@@ -75,6 +75,10 @@
   "images.unused": "kullanılmıyor",
   "images.dangling": "sahipsiz",
   "images.usedByMany": "{count} konteyner",
+  "images.groupUnused": "Kullanılmayan",
+  "images.groupUnusedKind": "silinebilir",
+  "images.shared.one": "{count} projede",
+  "images.shared.other": "{count} projede",
   "images.remove": "İmajı sil",
   "images.empty": "İmaj yok",
 

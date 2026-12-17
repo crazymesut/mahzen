@@ -76,6 +76,10 @@ export interface Image {
   size: number;
   created: number;
   usedBy: string[];
+  /** Compose projects whose containers use the image, sorted. */
+  projects: string[];
+  /** A container outside any compose project uses the image. */
+  standalone: boolean;
   dangling: boolean;
 }
 

@@ -75,6 +75,10 @@
   "images.unused": "unused",
   "images.dangling": "dangling",
   "images.usedByMany": "{count} containers",
+  "images.groupUnused": "Unused",
+  "images.groupUnusedKind": "safe to delete",
+  "images.shared.one": "in {count} project",
+  "images.shared.other": "in {count} projects",
   "images.remove": "Delete image",
   "images.empty": "No images",
 

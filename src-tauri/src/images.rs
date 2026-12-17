@@ -30,6 +30,10 @@ pub struct Image {
     pub created: i64,
     /// Names of containers (running or not) made from this image.
     pub used_by: Vec<String>,
+    /// Compose projects whose containers use the image, sorted.
+    pub projects: Vec<String>,
+    /// A container outside any compose project uses the image.
+    pub standalone: bool,
     /// No tag at all: left behind by a rebuild or pull.
     pub dangling: bool,
 }
@@ -57,12 +61,12 @@ pub fn build_list<'a>(
     summaries: Vec<ImageSummary>,
     containers: impl Iterator<Item = &'a Container>,
 ) -> ImageList {
-    let mut users: HashMap<&str, Vec<String>> = HashMap::new();
+    let mut users: HashMap<&str, Vec<&Container>> = HashMap::new();
     for container in containers {
         users
             .entry(container.image_id.as_str())
             .or_default()
-            .push(container.name.clone());
+            .push(container);
     }
     let mut images: Vec<Image> = summaries
         .into_iter()
@@ -72,8 +76,17 @@ pub fn build_list<'a>(
                 .into_iter()
                 .filter(|tag| tag != NO_TAG)
                 .collect();
-            let mut used_by = users.get(summary.id.as_str()).cloned().unwrap_or_default();
+            let containers = users
+                .get(summary.id.as_str())
+                .map_or(&[][..], Vec::as_slice);
+            let mut used_by: Vec<String> = containers.iter().map(|c| c.name.clone()).collect();
             used_by.sort();
+            let mut projects: Vec<String> = containers
+                .iter()
+                .filter_map(|c| c.project.clone())
+                .collect();
+            projects.sort();
+            projects.dedup();
             Image {
                 name: tags.first().cloned(),
                 dangling: tags.is_empty(),
@@ -81,6 +94,8 @@ pub fn build_list<'a>(
                 size: summary.size,
                 created: summary.created,
                 used_by,
+                projects,
+                standalone: containers.iter().any(|c| c.project.is_none()),
                 id: summary.id,
             }
         })
@@ -222,7 +237,7 @@ mod tests {
         }
     }
 
-    fn container(name: &str, image_id: &str) -> Container {
+    fn container(name: &str, image_id: &str, project: Option<&str>) -> Container {
         Container {
             id: name.into(),
             name: name.into(),
@@ -232,7 +247,7 @@ mod tests {
             status: String::new(),
             running: false,
             ports: vec![],
-            project: None,
+            project: project.map(Into::into),
             service: None,
             created: 0,
         }
@@ -241,8 +256,10 @@ mod tests {
     #[test]
     fn usage_and_dangling_images_are_marked() {
         let containers = [
-            container("web-1", "sha256:a"),
-            container("web-2", "sha256:a"),
+            container("web-1", "sha256:a", Some("shop")),
+            container("web-2", "sha256:a", Some("blog")),
+            container("proxy", "sha256:a", None),
+            container("db-1", "sha256:a", Some("shop")),
         ];
         let list = build_list(
             vec![
@@ -257,7 +274,10 @@ mod tests {
             names,
             [Some("nginx:1.27".into()), Some("redis:7".into()), None]
         );
-        assert_eq!(list.images[0].used_by, ["web-1", "web-2"]);
+        assert_eq!(list.images[0].used_by, ["db-1", "proxy", "web-1", "web-2"]);
+        assert_eq!(list.images[0].projects, ["blog", "shop"]);
+        assert!(list.images[0].standalone);
+        assert!(list.images[1].projects.is_empty() && !list.images[1].standalone);
         assert!(list.images[2].dangling);
         assert_eq!(
             (list.unused, list.unused_size, list.total_size),

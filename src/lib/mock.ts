@@ -68,7 +68,7 @@ function imageList(): ImageList {
   const rows: [string | null, number, string[]][] = [
     ["divan:local", 1.2e9, ["divan-app-1"]],
     ["erp-php:dev", 842e6, ["erp-queue-1", "erp-scheduler-1", "erp-worker-1"]],
-    ["postgres:16", 431e6, ["divan-db-1"]],
+    ["postgres:16", 431e6, ["divan-db-1", "erp-db-1"]],
     ["quay.io/soketi/soketi:1.6.1-16-debian", 310e6, ["erp-soketi-1"]],
     ["nginx:1.27-alpine", 48e6, ["erp-nginx-1"]],
     ["axllent/mailpit", 24e6, ["mailpit"]],
@@ -82,6 +82,9 @@ function imageList(): ImageList {
     size,
     created: 0,
     usedBy,
+    // Mock containers are named "<project>-<service>-<n>"; others are standalone.
+    projects: [...new Set(usedBy.filter((c) => /-\d+$/.test(c)).map((c) => c.split("-")[0]))].sort(),
+    standalone: usedBy.some((c) => !/-\d+$/.test(c)),
     dangling: !name,
   }));
   const unused = images.filter((i) => i.usedBy.length === 0);

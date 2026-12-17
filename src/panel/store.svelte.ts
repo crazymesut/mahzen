@@ -19,6 +19,8 @@ class PanelStore {
   /** Groups the user opened; every other group is collapsed. */
   openGroups = $state<string[]>([]);
   imagesOpen = $state(false);
+  /** Image groups the user opened, by `imageGroupKey`; the rest are collapsed. */
+  openImageGroups = $state<string[]>([]);
   expanded = $state<string | null>(null);
   /** Ids of containers with an action in flight. */
   busy = $state<string[]>([]);
