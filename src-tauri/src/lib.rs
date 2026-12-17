@@ -14,6 +14,7 @@ mod preferences;
 mod providers;
 mod settings;
 mod tray;
+mod updates;
 mod views;
 
 use tauri::{AppHandle, Manager};
@@ -70,11 +71,13 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(panel::PanelState::default())
         .manage(containers::Live::default())
         .manage(details::StatsTasks::default())
         .manage(images::ImageCache::default())
         .manage(logs::Sessions::default())
+        .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![
             app_quit,
             clipboard_write,
@@ -104,6 +107,9 @@ pub fn run() {
             preferences::settings_get,
             preferences::settings_save,
             views::settings_open,
+            updates::update_status,
+            updates::update_check,
+            updates::update_install,
         ])
         .setup(|app| {
             let settings = settings::SettingsStore::load(app.handle());
@@ -116,6 +122,7 @@ pub fn run() {
             tray::create(app.handle())?;
             preferences::apply_at_startup(app.handle());
             engine::spawn_monitor(app.handle().clone());
+            updates::spawn_checker(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())

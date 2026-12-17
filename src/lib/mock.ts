@@ -1,7 +1,8 @@
 /**
  * Sample data for previewing the UI in a plain browser (`pnpm dev`, then open
  * localhost:1420). Never loaded inside the app. `?engine=off` shows the engine as
- * stopped; `?view=settings` and `?view=logs` open the other windows.
+ * stopped; `?view=settings` and `?view=logs` open the other windows; `?update=1`
+ * announces a new release.
  */
 import type {
   Container,
@@ -14,6 +15,9 @@ import type {
 
 const params = new URLSearchParams(location.search);
 const engineOn = params.get("engine") !== "off";
+const update = params.get("update")
+  ? { version: "0.2.0", currentVersion: "0.1.0", notes: "Health status for containers.", canInstall: true }
+  : null;
 const listeners = new Map<string, Set<(payload: unknown) => void>>();
 
 function container(
@@ -112,6 +116,7 @@ const settingsView: SettingsView = {
     launchAtLogin: true,
     showRunningCount: true,
     notifyOnCrash: false,
+    checkUpdates: true,
     shortcut: "CommandOrControl+Alt+D",
     terminal: "terminal",
     shell: "auto",
@@ -182,6 +187,14 @@ export function mockCall(command: string, args: Record<string, unknown> = {}): u
     }
     case "settings_get":
       return settingsView;
+    case "update_status":
+    case "update_check":
+      return update;
+    case "update_install":
+      [0.2, 0.6, 1].forEach((share, i) =>
+        setTimeout(() => emit("update:progress", { downloaded: share * 9e6, total: 9e6 }), 400 * (i + 1)),
+      );
+      return new Promise(() => {});
     case "settings_save":
       return args.settings;
     case "logs_subscribe":

@@ -4,8 +4,8 @@
  * only, every group and the images section collapsed. Actions report failures in
  * `notice`, the bar above the footer.
  */
-import { containers, engine, errorMessage, events, images, settings } from "../lib/ipc";
-import type { ContainerList, EngineStatus, ImageList, Shell } from "../lib/types";
+import { containers, engine, errorMessage, events, images, settings, updates } from "../lib/ipc";
+import type { ContainerList, EngineStatus, ImageList, Shell, UpdateInfo, UpdateProgress } from "../lib/types";
 
 export type Notice = { kind: "error" | "info"; text: string };
 
@@ -26,6 +26,12 @@ class PanelStore {
   busy = $state<string[]>([]);
   notice = $state<Notice | null>(null);
   refreshing = $state(false);
+  /** A newer release, from the core's periodic check. */
+  update = $state<UpdateInfo | null>(null);
+  /** Set while an update downloads. */
+  updateProgress = $state<UpdateProgress | null>(null);
+  /** The version the user put off with "Later"; it stays hidden until the next one. */
+  updateDismissed = $state<string | null>(null);
 
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -51,6 +57,8 @@ class PanelStore {
         this.images = list;
       }),
       events.settingsChanged(({ settings }) => (this.shell = settings.shell)),
+      events.update((update) => (this.update = update)),
+      events.updateProgress((progress) => (this.updateProgress = progress)),
     ]);
     // Each result is shown as soon as it arrives: images can take a few seconds.
     await Promise.all([
@@ -64,6 +72,7 @@ class PanelStore {
         if (!pushed.images) this.images = list;
       }),
       settings.get().then((view) => (this.shell = view.settings.shell)),
+      updates.status().then((update) => (this.update ??= update)),
     ]);
     return () => unlisten.forEach((stop) => stop());
   }

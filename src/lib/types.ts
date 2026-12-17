@@ -132,6 +132,7 @@ export interface Settings {
   launchAtLogin: boolean;
   showRunningCount: boolean;
   notifyOnCrash: boolean;
+  checkUpdates: boolean;
   shortcut: string;
   terminal: string;
   shell: Shell;
@@ -162,6 +163,20 @@ export interface SettingsView {
   providers: ProviderInfo[];
   dockerHost: string | null;
   connectedHost: string | null;
+}
+
+/** A newer Mahzen release found on GitHub. */
+export interface UpdateInfo {
+  version: string;
+  currentVersion: string;
+  notes: string | null;
+  /** False when the running copy cannot replace itself (then offer the download page). */
+  canInstall: boolean;
+}
+
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
 }
 
 export interface AppInfo {

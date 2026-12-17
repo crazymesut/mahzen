@@ -23,7 +23,7 @@ pub fn settings_open(app: AppHandle) -> AppResult<()> {
     let window =
         WebviewWindowBuilder::new(&app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
             .title(t("settings.windowTitle", &[]))
-            .inner_size(760.0, 640.0)
+            .inner_size(760.0, 720.0)
             .min_inner_size(640.0, 480.0)
             .center()
             .visible(false)

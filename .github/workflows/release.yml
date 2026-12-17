@@ -54,6 +54,10 @@ jobs:
 
   macos:
     runs-on: macos-latest
+    env:
+      # Signs the update packages; the app checks them against the public key in tauri.conf.json.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -72,11 +76,22 @@ jobs:
           cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - name: Build universal app
-        run: pnpm tauri build --target universal-apple-darwin --bundles app --config "{\"version\":\"$(scripts/version.sh)\"}"
+        run: pnpm tauri build --target universal-apple-darwin --bundles app --config "{\"version\":\"$(scripts/version.sh)\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
       - name: Zip
         run: |
           mkdir -p out
-          ditto -c -k --keepParent src-tauri/target/universal-apple-darwin/release/bundle/macos/Mahzen.app out/Mahzen-macos.zip
+          bundle=src-tauri/target/universal-apple-darwin/release/bundle/macos
+          ditto -c -k --keepParent "$bundle/Mahzen.app" out/Mahzen-macos.zip
+          # The updater's package: the same app as a tarball, with its signature.
+          cp "$bundle/Mahzen.app.tar.gz" out/Mahzen-macos.app.tar.gz
+          cp "$bundle/Mahzen.app.tar.gz.sig" out/Mahzen-macos.app.tar.gz.sig
+      - name: Sign update packages
+        run: |
+          # The bundler signs some package types itself; sign whatever it left out.
+          for file in out/*; do
+            case "$file" in *.sig|*.zip) continue ;; esac
+            [ -f "$file.sig" ] || pnpm tauri signer sign "$file"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -84,6 +99,10 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    env:
+      # Signs the update packages; the app checks them against the public key in tauri.conf.json.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     defaults:
       run:
         shell: bash
@@ -103,12 +122,19 @@ jobs:
           cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - name: Build installers
-        run: pnpm tauri build --bundles nsis,msi --config "{\"version\":\"$(scripts/version.sh)\"}"
+        run: pnpm tauri build --bundles nsis,msi --config "{\"version\":\"$(scripts/version.sh)\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
       - name: Collect
         run: |
           mkdir -p out
-          cp src-tauri/target/release/bundle/nsis/*.exe out/
-          cp src-tauri/target/release/bundle/msi/*.msi out/
+          cp src-tauri/target/release/bundle/nsis/*.exe* out/
+          cp src-tauri/target/release/bundle/msi/*.msi* out/
+      - name: Sign update packages
+        run: |
+          # The bundler signs some package types itself; sign whatever it left out.
+          for file in out/*; do
+            case "$file" in *.sig|*.zip) continue ;; esac
+            [ -f "$file.sig" ] || pnpm tauri signer sign "$file"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -116,6 +142,10 @@ jobs:
 
   linux:
     runs-on: ubuntu-22.04
+    env:
+      # Signs the update packages; the app checks them against the public key in tauri.conf.json.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
@@ -136,13 +166,20 @@ jobs:
           cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - name: Build packages
-        run: pnpm tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$(scripts/version.sh)\"}"
+        run: pnpm tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$(scripts/version.sh)\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
       - name: Collect
         run: |
           mkdir -p out
-          cp src-tauri/target/release/bundle/deb/*.deb out/
-          cp src-tauri/target/release/bundle/rpm/*.rpm out/
-          cp src-tauri/target/release/bundle/appimage/*.AppImage out/
+          cp src-tauri/target/release/bundle/deb/*.deb* out/
+          cp src-tauri/target/release/bundle/rpm/*.rpm* out/
+          cp src-tauri/target/release/bundle/appimage/*.AppImage* out/
+      - name: Sign update packages
+        run: |
+          # The bundler signs some package types itself; sign whatever it left out.
+          for file in out/*; do
+            case "$file" in *.sig|*.zip) continue ;; esac
+            [ -f "$file.sig" ] || pnpm tauri signer sign "$file"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -153,13 +190,14 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
       - name: Checksums
         working-directory: out
-        run: sha256sum * > SHA256SUMS.txt
+        run: sha256sum $(ls | grep -v '\.sig$') > SHA256SUMS.txt
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -168,3 +206,11 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "Mahzen ${GITHUB_REF_NAME#v}" \
             --generate-notes
+      # Added last: the app starts offering the update once this file is there.
+      - name: Update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          node scripts/updater-manifest.mjs out "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" notes.md
+          gh release upload "$GITHUB_REF_NAME" out/latest.json --repo "$GITHUB_REPOSITORY"
