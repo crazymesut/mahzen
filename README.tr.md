@@ -95,13 +95,14 @@ Sistemine uygun paketi indir:
 | Sistem | Paket | Kurulum |
 | --- | --- | --- |
 | Debian, Ubuntu | `.deb` | `sudo apt install ./Mahzen_*.deb` |
-| Fedora, openSUSE | `.rpm` | `sudo dnf install ./Mahzen-*.rpm` |
+| Fedora | `.rpm` | `sudo dnf install ./Mahzen-*.rpm` |
+| openSUSE | `.rpm` | `sudo zypper install --allow-unsigned-rpm ./Mahzen-*.rpm` |
 | Hepsi | `.AppImage` | `chmod +x Mahzen_*.AppImage && ./Mahzen_*.AppImage` |
 
 - Linux'ta tepsi simgesine tıklamak paneli açmaz. Paneli simgenin menüsünden (**Paneli aç**) veya **Ctrl+Alt+D** ile aç.
 - GNOME, tepsi simgelerini varsayılan olarak gizler. [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) eklentisini kur. Ubuntu'da bu eklenti hazır gelir.
 - Docker bir sistem servisi olarak çalışıyorsa başlatırken ve durdururken yönetici parolası sorulur (`pkexec systemctl`).
-- `.deb` ve `.rpm` paketleri ihtiyaç duyduklarını (WebKitGTK, GTK ve tepsi kütüphanesi) kendileri kurar; ayrıca bir şey kurman gerekmez. AppImage kütüphanelerini içinde taşır ve `libfuse2` istemez, ama `fusermount` komutuna ihtiyaç duyar. Çoğu masaüstünde bu komut hazır gelir; AppImage `No suitable fusermount binary found` hatasıyla durursa FUSE 3'ü kur ya da FUSE olmadan çalıştır:
+- `.deb` ve `.rpm` paketleri ihtiyaç duyduklarını (WebKitGTK, GTK ve tepsi kütüphanesi) kendileri kurar; ayrıca bir şey kurman gerekmez. AppImage, WebKitGTK ve GTK'yı içinde taşır; grafik ve yazı tipi kütüphanelerini (X11, Wayland, OpenGL, fontconfig) her masaüstünde zaten bulunduğu için sistemden alır. `libfuse2` istemez, ama `fusermount` komutuna ihtiyaç duyar. Çoğu masaüstünde bu komut hazır gelir; AppImage `No suitable fusermount binary found` hatasıyla durursa FUSE 3'ü kur ya da FUSE olmadan çalıştır:
 
   ```sh
   sudo apt install fuse3        # Debian, Ubuntu
@@ -233,7 +234,7 @@ Varsayılan başlatma ve durdurma komutları:
 - Homebrew: `brew uninstall --cask mahzen` (ayarları da silmek için `--zap` ekle), ardından `brew untap crazymesut/mahzen`.
 - macOS'ta elle: Mahzen'den çık, `Mahzen.app` uygulamasını sil; istersen `~/Library/Application Support/net.mesutkurt.mahzen` klasörünü de sil.
 - Windows: Ayarlar › Uygulamalar › Mahzen › Kaldır.
-- Linux: `sudo apt remove mahzen` veya `sudo dnf remove mahzen`; AppImage kullandıysan dosyayı sil.
+- Linux: `sudo apt remove mahzen`, `sudo dnf remove mahzen` veya `sudo zypper remove mahzen`; AppImage kullandıysan dosyayı sil.
 
 ## Geliştirme
 
