@@ -1,0 +1,59 @@
+/*
+ * Tasarım değerleri. Açık tema "Docker MenuBar Rust tasarımı" tuvalindeki renklerin
+ * aynısıdır; koyu tema aynı tuvaldeki Log penceresinin koyu paletinden türetildi.
+ */
+:root {
+  color-scheme: light dark;
+
+  --font: -apple-system, "SF Pro Text", system-ui, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --panel-radius: 14px;
+
+  --text: #1d1f23;
+  --text-muted: #5b6270;
+  --text-faint: #8a92a0;
+
+  --panel-bg: #f6f7f9;
+  --panel-border: rgba(0, 0, 0, 0.1);
+  --surface: #fff;
+  --surface-border: #e3e6eb;
+  --hover: rgba(0, 0, 0, 0.07);
+
+  --accent: #0b64d8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6e9ee;
+    --text-muted: #9aa4b5;
+    --text-faint: #6f7888;
+
+    --panel-bg: #1b1e24;
+    --panel-border: rgba(255, 255, 255, 0.14);
+    --surface: #23272e;
+    --surface-border: #2f343d;
+    --hover: rgba(255, 255, 255, 0.1);
+
+    --accent: #6cb2ff;
+  }
+}
+
+/*
+ * Cam görünümü: pencerenin arkasında sistemin bulanık malzemesi varken (macOS)
+ * yüzeyler yarı saydam olur, böylece malzeme alttan görünür. Öznitelik yalnızca
+ * efekt gerçekten uygulandıysa konur; aksi halde yukarıdaki opak renkler geçerlidir.
+ */
+:root[data-glass] {
+  --panel-bg: rgba(246, 247, 249, 0.58);
+  --surface: rgba(255, 255, 255, 0.6);
+  --surface-border: rgba(0, 0, 0, 0.09);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-glass] {
+    --panel-bg: rgba(27, 30, 36, 0.5);
+    --surface: rgba(48, 53, 62, 0.5);
+    --surface-border: rgba(255, 255, 255, 0.1);
+  }
+}

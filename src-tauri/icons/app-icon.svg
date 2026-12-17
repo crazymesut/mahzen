@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f80ea"/>
+      <stop offset="1" stop-color="#0b57c2"/>
+    </linearGradient>
+  </defs>
+  <!-- macOS uygulama simgesi ızgarası: 1024'lük tuvalde 824'lük yuvarlak köşeli kare. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <g transform="translate(512 512) scale(24) translate(-12 -12)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round">
+    <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/>
+    <path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>
+  </g>
+</svg>

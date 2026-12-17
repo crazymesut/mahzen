@@ -1,0 +1,5 @@
+<!-- Menü çubuğu şablon simgesi: yalnızca siyah ve saydam; sistem renklendirir. tray.png bundan üretilir (36 px = 18 pt @2x). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="1.5 1.5 21 21" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round">
+  <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/>
+  <path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>
+</svg>

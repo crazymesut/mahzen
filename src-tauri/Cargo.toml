@@ -1,0 +1,21 @@
+[package]
+name = "mahzen"
+version = "0.1.0"
+description = "Docker motorunu ve konteynerleri menü çubuğundan yöneten masaüstü uygulaması"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "mahzen_lib"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# macos-private-api: macOS'ta saydam pencere (cam görünümü) için gerekir.
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
+tauri-plugin-positioner = { version = "2", features = ["tray-icon"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+window-vibrancy = "0.8"
