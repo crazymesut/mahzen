@@ -1,5 +1,7 @@
 # Mahzen
 
+**Docker'ın bir tık uzağında.**
+
 [English](README.md) · **Türkçe**
 
 Mahzen, Docker motorunu ve konteynerlerini menü çubuğundan yönetir. Motoru tek anahtarla açıp kapatırsın, compose projelerini bir bakışta görürsün. Logları okumak, kabuk açmak ve diskte yer açmak için terminale ya da ağır bir panele gerek kalmaz.
