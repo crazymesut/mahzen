@@ -168,7 +168,7 @@ export function mockCall(command: string, args: Record<string, unknown> = {}): u
       return imageList();
     case "images_prune_preview": {
       const l = imageList();
-      return { count: l.unused, size: l.unusedSize };
+      return { count: l.unused, size: l.unusedSize, atLeast: false };
     }
     case "container_detail": {
       const c = list().groups.flatMap((g) => g.containers).find((x) => x.id === args.id);

@@ -4,9 +4,11 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use bollard::Docker;
+use bollard::errors::Error as DockerError;
 use bollard::models::ImageSummary;
 use bollard::query_parameters::{
     ListImagesOptionsBuilder, PruneImagesOptionsBuilder, RemoveImageOptionsBuilder,
+    TagImageOptionsBuilder,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -36,6 +38,9 @@ pub struct Image {
     pub standalone: bool,
     /// No tag at all: left behind by a rebuild or pull.
     pub dangling: bool,
+    /// Bytes in layers other images share; `None` when the engine did not say.
+    #[serde(skip)]
+    pub shared_size: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -52,6 +57,10 @@ pub struct ImageList {
 pub struct PruneSummary {
     pub count: usize,
     pub size: i64,
+    /// `size` is a floor: layers the deleted images share only with each other are
+    /// freed too but not counted. When `false` it is the sum of the image sizes, which
+    /// counts shared layers more than once (or, after a prune, the space freed).
+    pub at_least: bool,
 }
 
 #[derive(Default)]
@@ -96,6 +105,7 @@ pub fn build_list<'a>(
                 used_by,
                 projects,
                 standalone: containers.iter().any(|c| c.project.is_none()),
+                shared_size: (summary.shared_size >= 0).then_some(summary.shared_size),
                 id: summary.id,
             }
         })
@@ -117,17 +127,51 @@ pub fn build_list<'a>(
     }
 }
 
-async fn fetch(docker: &Docker, app: &AppHandle) -> AppResult<ImageList> {
-    let options = ListImagesOptionsBuilder::default().all(false).build();
-    let summaries = docker
+async fn list_images(docker: &Docker, shared_size: bool) -> AppResult<Vec<ImageSummary>> {
+    let options = ListImagesOptionsBuilder::default()
+        .all(false)
+        .shared_size(shared_size)
+        .build();
+    docker
         .list_images(Some(options))
         .await
-        .map_err(|e| AppError::docker("error.images.list", e))?;
-    // Usage needs every container, so list them fresh rather than trusting the cache.
+        .map_err(|e| AppError::docker("error.images.list", e))
+}
+
+/// The list for display. Usage needs every container, so they are listed fresh; if
+/// that fails the last known list still gives a useful picture.
+async fn fetch(docker: &Docker, app: &AppHandle) -> AppResult<ImageList> {
+    let summaries = list_images(docker, false).await?;
     let containers = crate::containers::fetch(docker)
         .await
         .unwrap_or_else(|_| app.state::<Live>().list());
     Ok(build_list(summaries, containers.containers()))
+}
+
+/// The list to decide deletions on: containers are always listed fresh, and when that
+/// fails so does this, because a stale list could call a used image unused.
+async fn fetch_fresh(docker: &Docker, shared_size: bool) -> AppResult<ImageList> {
+    let summaries = list_images(docker, shared_size).await?;
+    let containers = crate::containers::fetch(docker).await?;
+    Ok(build_list(summaries, containers.containers()))
+}
+
+/// What a prune would free, as well as can be told without deleting anything.
+pub fn prune_estimate(list: &ImageList) -> PruneSummary {
+    let unused: Vec<&Image> = list
+        .images
+        .iter()
+        .filter(|i| i.used_by.is_empty())
+        .collect();
+    let unique: Option<i64> = unused
+        .iter()
+        .map(|i| i.shared_size.map(|shared| (i.size - shared).max(0)))
+        .sum();
+    PruneSummary {
+        count: unused.len(),
+        size: unique.unwrap_or(list.unused_size),
+        at_least: unique.is_some(),
+    }
 }
 
 pub async fn refresh(app: &AppHandle) -> AppResult<ImageList> {
@@ -156,11 +200,67 @@ pub async fn images_list(app: AppHandle) -> ImageList {
     refresh(&app).await.unwrap_or_default()
 }
 
+/// The engine calls that removing an image makes; a trait so tests can stand in for
+/// the engine.
+trait ImageStore {
+    /// Removes a reference without force: a tag goes alone while the image has other
+    /// references; the image itself goes with its last one, unless a container uses it.
+    async fn remove(&self, reference: &str) -> Result<(), DockerError>;
+    async fn tag(&self, id: &str, reference: &str) -> Result<(), DockerError>;
+}
+
+impl ImageStore for Docker {
+    async fn remove(&self, reference: &str) -> Result<(), DockerError> {
+        let options = RemoveImageOptionsBuilder::default().force(false).build();
+        self.remove_image(reference, Some(options), None)
+            .await
+            .map(|_| ())
+    }
+
+    async fn tag(&self, id: &str, reference: &str) -> Result<(), DockerError> {
+        let (repo, tag) = split_reference(reference);
+        let options = TagImageOptionsBuilder::default()
+            .repo(repo)
+            .tag(tag)
+            .build();
+        self.tag_image(id, Some(options)).await
+    }
+}
+
+/// Removes an image without force, so the engine still refuses it if a container
+/// started using it after our check. Several tags cannot go in one call without force,
+/// so the others are untagged first and the main one last; if the last step fails the
+/// removed tags are put back, leaving the image as it was.
+async fn remove_unforced(store: &impl ImageStore, image: &Image) -> Result<(), DockerError> {
+    let Some((main, others)) = image.tags.split_first() else {
+        return store.remove(&image.id).await;
+    };
+    let mut untagged: Vec<&String> = Vec::new();
+    for tag in others.iter().chain(std::iter::once(main)) {
+        if let Err(error) = store.remove(tag).await {
+            for removed in untagged {
+                let _ = store.tag(&image.id, removed).await;
+            }
+            return Err(error);
+        }
+        untagged.push(tag);
+    }
+    Ok(())
+}
+
+/// Splits `registry:5000/app:1.2` into `registry:5000/app` and `1.2`.
+fn split_reference(reference: &str) -> (&str, &str) {
+    match reference.rsplit_once(':') {
+        Some((repo, tag)) if !tag.contains('/') => (repo, tag),
+        _ => (reference, "latest"),
+    }
+}
+
 /// Removes an image, refusing images that containers still use.
 #[tauri::command]
 pub async fn image_remove(app: AppHandle, id: String) -> AppResult<()> {
     let docker = app.state::<Engine>().docker()?;
-    let list = fetch(&docker, &app).await?;
+    let list = fetch_fresh(&docker, false).await?;
     let image = list
         .images
         .iter()
@@ -173,9 +273,7 @@ pub async fn image_remove(app: AppHandle, id: String) -> AppResult<()> {
             &[("name", &label), ("containers", &image.used_by.join(", "))],
         ));
     }
-    // `force` lets an image with several tags go in one step; usage was checked above.
-    let options = RemoveImageOptionsBuilder::default().force(true).build();
-    let result = docker.remove_image(&image.id, Some(options), None).await;
+    let result = remove_unforced(&docker, image).await;
     let _ = refresh(&app).await;
     result
         .map(|_| ())
@@ -185,11 +283,8 @@ pub async fn image_remove(app: AppHandle, id: String) -> AppResult<()> {
 #[tauri::command]
 pub async fn images_prune_preview(app: AppHandle) -> AppResult<PruneSummary> {
     let docker = app.state::<Engine>().docker()?;
-    let list = fetch(&docker, &app).await?;
-    Ok(PruneSummary {
-        count: list.unused,
-        size: list.unused_size,
-    })
+    let list = fetch_fresh(&docker, true).await?;
+    Ok(prune_estimate(&list))
 }
 
 /// Removes every image no container uses.
@@ -217,6 +312,7 @@ pub async fn images_prune(app: AppHandle) -> AppResult<PruneSummary> {
     Ok(PruneSummary {
         count,
         size: response.space_reclaimed.unwrap_or(0),
+        at_least: false,
     })
 }
 
@@ -282,6 +378,171 @@ mod tests {
         assert_eq!(
             (list.unused, list.unused_size, list.total_size),
             (2, 50, 60)
+        );
+    }
+
+    /// Plays the engine: records every call and refuses the references in `in_use`,
+    /// as Docker refuses the last reference of an image a container uses.
+    #[derive(Default)]
+    struct FakeEngine {
+        in_use: Vec<&'static str>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakeEngine {
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+    }
+
+    impl ImageStore for FakeEngine {
+        async fn remove(&self, reference: &str) -> Result<(), DockerError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("remove {reference}"));
+            if self.in_use.contains(&reference) {
+                return Err(DockerError::DockerResponseServerError {
+                    status_code: 409,
+                    message: format!(
+                        "conflict: unable to remove repository reference \"{reference}\" \
+                         (must force) - container web-1 is using its referenced image"
+                    ),
+                });
+            }
+            Ok(())
+        }
+
+        async fn tag(&self, id: &str, reference: &str) -> Result<(), DockerError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("tag {id} {reference}"));
+            Ok(())
+        }
+    }
+
+    fn image(id: &str, tags: &[&str]) -> Image {
+        let list = build_list(vec![summary(id, tags, 10)], std::iter::empty());
+        list.images.into_iter().next().unwrap()
+    }
+
+    fn run<F: std::future::Future>(future: F) -> F::Output {
+        tauri::async_runtime::block_on(future)
+    }
+
+    #[test]
+    fn a_dangling_image_is_removed_by_id() {
+        let engine = FakeEngine::default();
+        run(remove_unforced(&engine, &image("sha256:c", &[NO_TAG]))).unwrap();
+        assert_eq!(engine.calls(), ["remove sha256:c"]);
+    }
+
+    #[test]
+    fn extra_tags_go_first_and_the_main_tag_last() {
+        let engine = FakeEngine::default();
+        let nginx = image("sha256:a", &["nginx:1.27", "nginx:latest", "web:prod"]);
+        run(remove_unforced(&engine, &nginx)).unwrap();
+        assert_eq!(
+            engine.calls(),
+            [
+                "remove nginx:latest",
+                "remove web:prod",
+                "remove nginx:1.27"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_container_made_after_the_check_keeps_the_image_whole() {
+        // Between our usage check and the removal a container started using the image:
+        // the engine refuses the last reference and the tags already removed come back.
+        let engine = FakeEngine {
+            in_use: vec!["nginx:1.27"],
+            ..FakeEngine::default()
+        };
+        let nginx = image("sha256:a", &["nginx:1.27", "nginx:latest", "web:prod"]);
+        let error = run(remove_unforced(&engine, &nginx)).unwrap_err();
+        assert!(error.to_string().contains("is using its referenced image"));
+        assert_eq!(
+            engine.calls(),
+            [
+                "remove nginx:latest",
+                "remove web:prod",
+                "remove nginx:1.27",
+                "tag sha256:a nginx:latest",
+                "tag sha256:a web:prod",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_dangling_image_in_use_is_refused_by_the_engine() {
+        let engine = FakeEngine {
+            in_use: vec!["sha256:c"],
+            ..FakeEngine::default()
+        };
+        assert!(run(remove_unforced(&engine, &image("sha256:c", &[]))).is_err());
+        assert_eq!(engine.calls(), ["remove sha256:c"]);
+    }
+
+    #[test]
+    fn references_split_at_the_tag_not_the_registry_port() {
+        assert_eq!(split_reference("nginx:1.27"), ("nginx", "1.27"));
+        assert_eq!(
+            split_reference("registry:5000/team/app:1.2"),
+            ("registry:5000/team/app", "1.2")
+        );
+        assert_eq!(
+            split_reference("registry:5000/app"),
+            ("registry:5000/app", "latest")
+        );
+    }
+
+    fn shared(id: &str, size: i64, shared_size: i64) -> ImageSummary {
+        ImageSummary {
+            shared_size,
+            ..summary(id, &["x:1"], size)
+        }
+    }
+
+    #[test]
+    fn the_prune_estimate_does_not_count_shared_layers() {
+        // Two unused images of 500 MB each, 400 MB of it a shared base: deleting them is
+        // promised at least their own 100 + 100 MB, not 1000 MB.
+        let containers = [container("web-1", "sha256:used", None)];
+        let list = build_list(
+            vec![
+                shared("sha256:a", 500, 400),
+                shared("sha256:b", 500, 400),
+                shared("sha256:used", 900, 400),
+            ],
+            containers.iter(),
+        );
+        assert_eq!(
+            prune_estimate(&list),
+            PruneSummary {
+                count: 2,
+                size: 200,
+                at_least: true
+            }
+        );
+    }
+
+    #[test]
+    fn without_shared_sizes_the_estimate_is_the_plain_sum() {
+        // Older engines answer -1: nothing is known about sharing.
+        let list = build_list(
+            vec![shared("sha256:a", 500, -1), shared("sha256:b", 300, 100)],
+            std::iter::empty(),
+        );
+        assert_eq!(
+            prune_estimate(&list),
+            PruneSummary {
+                count: 2,
+                size: 800,
+                at_least: false
+            }
         );
     }
 

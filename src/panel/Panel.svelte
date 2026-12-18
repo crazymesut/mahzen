@@ -139,7 +139,9 @@
       case "prune":
         return {
           title: t("confirm.prune.title"),
-          text: tn("confirm.prune.text", dialog.summary.count, { size: formatSize(dialog.summary.size) }),
+          text: tn(dialog.summary.atLeast ? "confirm.prune.textAtLeast" : "confirm.prune.text", dialog.summary.count, {
+            size: formatSize(dialog.summary.size),
+          }),
           ok: t("confirm.prune.ok"),
         };
       default:

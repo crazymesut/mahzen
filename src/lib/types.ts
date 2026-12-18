@@ -93,6 +93,8 @@ export interface ImageList {
 export interface PruneSummary {
   count: number;
   size: number;
+  /** `size` is a floor: shared layers that also go are not counted. */
+  atLeast: boolean;
 }
 
 export type Action = "start" | "stop" | "restart";
