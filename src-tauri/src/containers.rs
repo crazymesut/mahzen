@@ -311,28 +311,82 @@ impl CrashWatch {
     }
 }
 
+/// Delays between attempts to reopen a broken event stream.
+#[derive(Debug)]
+struct Backoff {
+    next: Duration,
+}
+
+impl Backoff {
+    const FIRST: Duration = Duration::from_secs(1);
+    const MAX: Duration = Duration::from_secs(30);
+
+    fn new() -> Self {
+        Self { next: Self::FIRST }
+    }
+
+    /// The delay before the next attempt; each call doubles the following one.
+    fn next_delay(&mut self) -> Duration {
+        let delay = self.next;
+        self.next = (self.next * 2).min(Self::MAX);
+        delay
+    }
+
+    fn reset(&mut self) {
+        self.next = Self::FIRST;
+    }
+}
+
+/// Keeps the `/events` stream open for as long as this connection is current.
+/// `on_connection_changed` aborts the task when the engine goes away or moves, so a
+/// stream that breaks while the engine still answers is reopened here, with backoff.
 async fn listen(app: AppHandle, docker: Docker) {
+    let mut backoff = Backoff::new();
+    let mut reopened = false;
+    loop {
+        let opened = Instant::now();
+        follow_events(&app, &docker, reopened).await;
+        // If the engine itself went away, the monitor notices and stops this task.
+        app.state::<Engine>().wake();
+        // A stream that stayed open a while was healthy; start the backoff over.
+        if opened.elapsed() >= Backoff::MAX {
+            backoff.reset();
+        }
+        tokio::time::sleep(backoff.next_delay()).await;
+        reopened = true;
+    }
+}
+
+/// Follows one `/events` stream until it ends or fails. After a reconnect, the lists
+/// are reloaded once because events may have been missed while the stream was down.
+async fn follow_events(app: &AppHandle, docker: &Docker, resync: bool) {
     let mut filters = HashMap::new();
     filters.insert("type", vec!["container", "image"]);
     let options = EventsOptionsBuilder::default().filters(&filters).build();
     let mut stream = docker.events(Some(options));
-    let mut pending = Effect::default();
-    let mut deadline: Option<tokio::time::Instant> = None;
+    let mut pending = Effect {
+        containers: resync,
+        images: resync,
+    };
+    let mut deadline = resync.then(|| tokio::time::Instant::now() + DEBOUNCE);
 
     loop {
         let flush_at = deadline;
         tokio::select! {
             event = stream.next() => match event {
                 Some(Ok(event)) => {
-                    let effect = handle_event(&app, &event);
+                    let effect = handle_event(app, &event);
                     pending.containers |= effect.containers;
                     pending.images |= effect.images;
                     if (effect.containers || effect.images) && deadline.is_none() {
                         deadline = Some(tokio::time::Instant::now() + DEBOUNCE);
                     }
                 }
-                // The stream ends when the engine goes away; the monitor notices.
-                _ => break,
+                Some(Err(error)) => {
+                    eprintln!("Docker event stream failed: {error}");
+                    return;
+                }
+                None => return,
             },
             () = async {
                 match flush_at {
@@ -342,16 +396,15 @@ async fn listen(app: AppHandle, docker: Docker) {
             } => {
                 deadline = None;
                 if pending.containers {
-                    let _ = refresh(&app).await;
+                    let _ = refresh(app).await;
                 }
                 if pending.images {
-                    let _ = crate::images::refresh(&app).await;
+                    let _ = crate::images::refresh(app).await;
                 }
                 pending = Effect::default();
             }
         }
     }
-    app.state::<Engine>().wake();
 }
 
 fn handle_event(app: &AppHandle, event: &EventMessage) -> Effect {
@@ -629,6 +682,15 @@ mod tests {
             Some("2"),
             now + STOP_GRACE + Duration::from_secs(1)
         ));
+    }
+
+    #[test]
+    fn reconnect_delay_doubles_up_to_a_cap_and_resets() {
+        let mut backoff = Backoff::new();
+        let delays: Vec<u64> = (0..7).map(|_| backoff.next_delay().as_secs()).collect();
+        assert_eq!(delays, [1, 2, 4, 8, 16, 30, 30]);
+        backoff.reset();
+        assert_eq!(backoff.next_delay(), Backoff::FIRST);
     }
 
     #[test]

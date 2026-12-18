@@ -10,6 +10,7 @@ use tauri::{
 };
 use tauri_plugin_positioner::{Position, WindowExt};
 
+use crate::engine::Engine;
 use crate::platform;
 
 const LABEL: &str = "panel";
@@ -146,6 +147,14 @@ fn show(window: &WebviewWindow) {
     if let Err(error) = window.show().and_then(|()| window.set_focus()) {
         eprintln!("Could not show the panel: {error}");
     }
+    // The engine is checked rarely while the panel is closed; check it now.
+    window.app_handle().state::<Engine>().wake();
+}
+
+/// Whether the panel is on screen; the engine monitor polls faster while it is.
+pub fn is_open(app: &AppHandle) -> bool {
+    app.get_webview_window(LABEL)
+        .is_some_and(|window| window.is_visible().unwrap_or(false))
 }
 
 fn hide(app: &AppHandle) {
