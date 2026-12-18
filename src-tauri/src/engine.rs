@@ -18,8 +18,13 @@ use crate::settings::SettingsStore;
 
 pub const STATUS_EVENT: &str = "engine:status";
 
-/// How often the engine is checked while nothing else wakes the monitor.
-const POLL_INTERVAL: Duration = Duration::from_secs(3);
+/// How often the engine is checked while the panel is open and nothing else wakes
+/// the monitor.
+const ACTIVE_POLL: Duration = Duration::from_secs(3);
+/// The same while the panel is closed, to save battery. Opening the panel checks at
+/// once, and a broken event stream wakes the monitor, so a stopped engine still shows
+/// up quickly; only an engine started outside the app may take this long to appear.
+const IDLE_POLL: Duration = Duration::from_secs(20);
 /// A socket that does not answer within this time counts as down.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 /// Timeout for ordinary API requests (streams are not affected).
@@ -153,12 +158,17 @@ pub fn spawn_monitor(app: AppHandle) {
         loop {
             check(&app).await;
             let engine = app.state::<Engine>();
+            let interval = poll_interval(crate::panel::is_open(&app));
             tokio::select! {
-                () = tokio::time::sleep(POLL_INTERVAL) => {}
+                () = tokio::time::sleep(interval) => {}
                 () = engine.wake.notified() => {}
             }
         }
     });
+}
+
+fn poll_interval(panel_open: bool) -> Duration {
+    if panel_open { ACTIVE_POLL } else { IDLE_POLL }
 }
 
 /// Checks the engine once: keeps a connection that still answers, otherwise looks
