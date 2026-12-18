@@ -25,6 +25,11 @@ pub const LINES_EVENT: &str = "logs:lines";
 const TAIL: &str = "500";
 const BATCH_INTERVAL: Duration = Duration::from_millis(60);
 const BATCH_LIMIT: usize = 500;
+/// Lines waiting for the window. When it falls behind, the streams wait instead of
+/// queueing more: Docker keeps the logs, so nothing is lost and the container isn't slowed.
+const QUEUE_LIMIT: usize = 4 * BATCH_LIMIT;
+/// Longest unfinished line kept while waiting for its end; past this it is shown as it is.
+const PARTIAL_LIMIT: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
@@ -263,7 +268,7 @@ pub fn logs_subscribe(app: AppHandle, window: WebviewWindow) -> AppResult<LogSes
     let (title, sources) = session_sources(&target, &current_containers(&app))?;
     let docker = app.state::<Engine>().docker()?;
 
-    let (sender, receiver) = mpsc::unbounded_channel();
+    let (sender, receiver) = mpsc::channel(QUEUE_LIMIT);
     let mut tasks = vec![tauri::async_runtime::spawn(batch(
         app.clone(),
         label.clone(),
@@ -289,7 +294,7 @@ pub fn logs_subscribe(app: AppHandle, window: WebviewWindow) -> AppResult<LogSes
     })
 }
 
-async fn stream(docker: Docker, id: String, source: usize, sender: mpsc::UnboundedSender<LogLine>) {
+async fn stream(docker: Docker, id: String, source: usize, sender: mpsc::Sender<LogLine>) {
     let options = LogsOptionsBuilder::default()
         .follow(true)
         .stdout(true)
@@ -298,8 +303,7 @@ async fn stream(docker: Docker, id: String, source: usize, sender: mpsc::Unbound
         .tail(TAIL)
         .build();
     let mut logs = docker.logs(&id, Some(options));
-    // TTY containers send raw chunks; keep the unfinished last line until it ends.
-    let mut partial = String::new();
+    let mut splitter = LineSplitter::default();
     while let Some(Ok(output)) = logs.next().await {
         let bytes = match output {
             LogOutput::StdOut { message }
@@ -307,24 +311,49 @@ async fn stream(docker: Docker, id: String, source: usize, sender: mpsc::Unbound
             | LogOutput::Console { message }
             | LogOutput::StdIn { message } => message,
         };
-        partial.push_str(&String::from_utf8_lossy(&bytes));
-        while let Some(end) = partial.find('\n') {
-            let line: String = partial.drain(..=end).collect();
-            if sender
-                .send(parse_line(source, &line[..line.len() - 1]))
-                .is_err()
-            {
+        for line in splitter.push(&String::from_utf8_lossy(&bytes)) {
+            if sender.send(parse_line(source, &line)).await.is_err() {
                 return;
             }
         }
     }
-    if !partial.is_empty() {
-        let _ = sender.send(parse_line(source, &partial));
+    if let Some(line) = splitter.finish() {
+        let _ = sender.send(parse_line(source, &line)).await;
+    }
+}
+
+/// Splits a log stream's chunks into lines. TTY containers send raw chunks, so the
+/// unfinished last line is kept until it ends, or until it grows past `PARTIAL_LIMIT`
+/// (a progress bar redrawn with `\r` never ends one).
+#[derive(Default)]
+struct LineSplitter {
+    partial: String,
+}
+
+impl LineSplitter {
+    /// Adds a chunk and returns the lines it completed, without their `\n`.
+    fn push(&mut self, chunk: &str) -> Vec<String> {
+        self.partial.push_str(chunk);
+        let mut lines = Vec::new();
+        if let Some(end) = self.partial.rfind('\n') {
+            let rest = self.partial.split_off(end + 1);
+            let done = std::mem::replace(&mut self.partial, rest);
+            lines.extend(done[..end].split('\n').map(str::to_owned));
+        }
+        if self.partial.len() > PARTIAL_LIMIT {
+            lines.push(std::mem::take(&mut self.partial));
+        }
+        lines
+    }
+
+    /// The unfinished last line, once the stream has ended.
+    fn finish(self) -> Option<String> {
+        (!self.partial.is_empty()).then_some(self.partial)
     }
 }
 
 /// Collects lines and sends them to the window at most every `BATCH_INTERVAL`.
-async fn batch(app: AppHandle, label: String, mut receiver: mpsc::UnboundedReceiver<LogLine>) {
+async fn batch(app: AppHandle, label: String, mut receiver: mpsc::Receiver<LogLine>) {
     while let Some(first) = receiver.recv().await {
         let mut lines = vec![first];
         let deadline = tokio::time::Instant::now() + BATCH_INTERVAL;
@@ -429,6 +458,26 @@ mod tests {
         assert_eq!(line.source, 2);
         assert_eq!(line.text, "ERROR boom");
         assert_eq!(line.level, Level::Error);
+    }
+
+    #[test]
+    fn chunks_are_split_into_lines() {
+        let mut splitter = LineSplitter::default();
+        assert_eq!(splitter.push("one\ntw"), ["one"]);
+        assert_eq!(splitter.push("o\n\nthr"), ["two", ""]);
+        assert!(splitter.push("ee").is_empty());
+        assert_eq!(splitter.finish().as_deref(), Some("three"));
+        assert_eq!(LineSplitter::default().finish(), None);
+    }
+
+    #[test]
+    fn unfinished_lines_are_bounded() {
+        let mut splitter = LineSplitter::default();
+        let bar = "\r[####    ] 40%".repeat(PARTIAL_LIMIT / 10);
+        let lines = splitter.push(&bar);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].len(), bar.len());
+        assert_eq!(splitter.push("done\n"), ["done"]);
     }
 
     #[test]
