@@ -43,40 +43,39 @@ Dosyaları [son sürüm](https://github.com/crazymesut/mahzen/releases/latest) s
 
 ### macOS (11 Big Sur veya üstü)
 
-Aynı uygulama hem Apple Silicon hem Intel Mac'lerde çalışır. [Homebrew](https://brew.sh) ile kur:
+Aynı uygulama hem Apple Silicon hem Intel Mac'lerde çalışır.
+
+#### Homebrew ile (önerilen)
 
 ```sh
-# Mahzen tap'ini ekle ve uygulamayı kur
 brew tap crazymesut/mahzen https://github.com/crazymesut/mahzen
 brew install --cask crazymesut/mahzen/mahzen
-
-# Çalıştır
 open -a Mahzen
 ```
 
-Homebrew uygulamayı yalnızca indirilen dosya cask'teki SHA256 sağlama toplamıyla eşleşirse kurar; bu değer her sürümde güncellenir.
+#### Elle
 
-Ya da elle: sürümden `Mahzen-macos.zip` ve `SHA256SUMS.txt` dosyalarını indir, zip'i `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` ile doğrula (`Mahzen-macos.zip: OK` yazmalı), aç, `Mahzen.app` uygulamasını Uygulamalar klasörüne taşı ve ilk açılıştan önce aşağıdaki komutları çalıştır.
+1. [Son sürüm](https://github.com/crazymesut/mahzen/releases/latest) sayfasından `Mahzen-macos.zip` dosyasını indir.
+2. Zip'i aç ve `Mahzen.app` uygulamasını Uygulamalar klasörüne taşı.
+3. `Mahzen.app` uygulamasına çift tıkla. macOS bir uyarı gösterince **Bitti**'ye tıkla.
+4. **Sistem Ayarları › Gizlilik ve Güvenlik** bölümünü aç, aşağı kaydır ve Mahzen'in yanındaki **Yine de Aç**'a tıkla.
+5. Parolan ya da Touch ID ile onayla, sonra **Yine de Aç**'a tıkla.
 
-> **Uygulama Apple onaylı (notarized) değil.** Homebrew önce sağlama toplamını denetler, ardından indirme işaretini kendisi kaldırır. macOS yine de Mahzen'in "açılamadığını" ya da "hasarlı" olduğunu söylerse, veya uygulama açılır açılmaz kapanırsa şunu çalıştır:
->
-> ```sh
-> # Mahzen açıksa kapat ve kapanması için biraz bekle
-> osascript -e 'quit app "Mahzen"'; sleep 3
->
-> # İndirme işaretlerini temizle ve uygulamayı bu Mac'te yeniden imzala
-> xattr -cr /Applications/Mahzen.app
-> codesign --force --deep --sign - /Applications/Mahzen.app
->
-> # Kontrol: "valid on disk" ve "satisfies its Designated Requirement" yazmalı
-> codesign --verify --deep --strict --verbose=1 /Applications/Mahzen.app
->
-> open -a Mahzen
-> ```
->
-> `xattr` `Operation not permitted` derse macOS uygulamayı ilk açılıştan sonra hâlâ denetliyordur: birkaç saniye bekleyip yeniden çalıştır.
->
-> Sistem Ayarları › Gizlilik ve Güvenlik › Yine de Aç yoluyla da izin verebilirsin. Gatekeeper'ı kapatmaya (`spctl --master-disable`) gerek yok.
+Bunu yalnızca ilk seferde yaparsın. macOS 14 Sonoma ve öncesinde bunun yerine `Mahzen.app` uygulamasına sağ tıklayıp **Aç**'ı, sonra yine **Aç**'ı seçebilirsin.
+
+#### Açılmazsa
+
+macOS Mahzen'in hasarlı olduğunu söylerse ya da uygulama hemen kapanırsa Terminal'de şunu çalıştır:
+
+```sh
+xattr -cr /Applications/Mahzen.app
+codesign --force --deep --sign - /Applications/Mahzen.app
+open -a Mahzen
+```
+
+`xattr` `Operation not permitted` derse birkaç saniye bekleyip yeniden çalıştır.
+
+#### Kurulumdan sonra
 
 Kurulu sürümü görmek için:
 
@@ -227,7 +226,7 @@ Varsayılan başlatma ve durdurma komutları:
 
 - **"Kapalı · sağlayıcı bulunamadı"**: hiçbir soket yanıt vermiyor ve bilinen bir sağlayıcı kurulu değil. Motorunu kendin başlat veya komutlarını Ayarlar › Docker Engine bölümünde tanımla.
 - **Motor çalışıyor ama Mahzen görmüyor**: `DOCKER_HOST` değişkenine motorun adresini yaz veya soketin yukarıdaki adreslerden biri olduğunu kontrol et.
-- **"Mahzen hasarlı ve açılamıyor"** (macOS): karantina işareti hâlâ duruyor. [Kurulum](#macos-11-big-sur-veya-üstü) bölümündeki `xattr` komutunu çalıştır.
+- **"Mahzen hasarlı ve açılamıyor"** (macOS): [Açılmazsa](#açılmazsa) bölümüne bak.
 - **Exec bir şey yapmıyor**: `docker` komut satırı aracını kur ve Ayarlar'da seçili terminalin kurulu olduğunu kontrol et.
 - **Linux'ta simge yok**: [Linux](#linux) bölümündeki GNOME notuna bak.
 
