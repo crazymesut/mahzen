@@ -87,7 +87,13 @@ Mahzen'in Dock simgesi yoktur. Menü çubuğundaki küpe bak ya da **⌘⌥D** k
 
 ### Windows (10 veya 11)
 
-`.exe` kurulum dosyasını (ya da `.msi`) indirip çalıştır. Mahzen, Docker Desktop veya Rancher Desktop ile `//./pipe/docker_engine` üzerinden çalışır. Panel kısayolu **Ctrl+Alt+D**'dir.
+Docker Desktop ya da Rancher Desktop gerekir.
+
+1. [Son sürüm](https://github.com/crazymesut/mahzen/releases/latest) sayfasından `Mahzen_*_x64-setup.exe` dosyasını indir.
+2. Çalıştır. Windows "Windows bilgisayarınızı korudu" derse **Ek bilgi**'ye, sonra **Yine de çalıştır**'a tıkla.
+3. Kurulumu tamamla ve Mahzen'i başlat.
+
+Sistem tepsisindeki küpe bak ya da **Ctrl+Alt+D** kısayoluna bas.
 
 ### Linux
 

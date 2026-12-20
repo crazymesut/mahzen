@@ -87,7 +87,13 @@ Mahzen has no Dock icon. Look for the cube in the menu bar, or press **⌘⌥D**
 
 ### Windows (10 or 11)
 
-Download the `.exe` installer (or the `.msi`) and run it. Mahzen works with Docker Desktop or Rancher Desktop, through the `//./pipe/docker_engine` pipe. The panel shortcut is **Ctrl+Alt+D**.
+You need Docker Desktop or Rancher Desktop.
+
+1. Download `Mahzen_*_x64-setup.exe` from the [latest release](https://github.com/crazymesut/mahzen/releases/latest).
+2. Run it. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+3. Follow the installer and start Mahzen.
+
+Look for the cube in the tray, or press **Ctrl+Alt+D**.
 
 ### Linux
 
