@@ -43,59 +43,37 @@ Download the files from the [latest release](https://github.com/crazymesut/mahze
 
 ### macOS (11 Big Sur or later)
 
-The same app runs on Apple silicon and Intel Macs. Mahzen is not notarized by Apple, so the easiest way to install it is Homebrew: it opens without any warning.
+The same app runs on Apple silicon and Intel Macs.
 
 #### With Homebrew (recommended)
 
 ```sh
-# Add the Mahzen tap and install the app
 brew tap crazymesut/mahzen https://github.com/crazymesut/mahzen
 brew install --cask crazymesut/mahzen/mahzen
-
-# Start it
 open -a Mahzen
 ```
-
-Homebrew installs the app only if the download matches the SHA256 checksum in the cask, which each release updates. It then clears the download flag for you, so macOS does not ask anything on the first launch.
 
 #### By hand
 
-1. Download `Mahzen-macos.zip` and `SHA256SUMS.txt` from the [latest release](https://github.com/crazymesut/mahzen/releases/latest).
-2. Check the zip with `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`. It should print `Mahzen-macos.zip: OK`.
-3. Open the zip and move `Mahzen.app` to the Applications folder.
-4. Allow it once with **Open Anyway**, as described below.
+1. Download `Mahzen-macos.zip` from the [latest release](https://github.com/crazymesut/mahzen/releases/latest).
+2. Open the zip and move `Mahzen.app` to the Applications folder.
+3. Double-click `Mahzen.app`. When macOS shows a warning, click **Done**.
+4. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Mahzen.
+5. Confirm with your password or Touch ID, then click **Open Anyway**.
 
-#### Opening it the first time ("Open Anyway")
+You only do this the first time. On macOS 14 Sonoma and earlier, you can instead right-click `Mahzen.app`, choose **Open**, then **Open** again.
 
-An app downloaded by hand that is not notarized is blocked on its first launch. You only need to allow it once; Mahzen's own updates do not ask again.
+#### If it does not open
 
-1. Double-click `Mahzen.app`. macOS says it could not verify that Mahzen is free of malware. Click **Done** (**OK** on older versions). Do not move it to the Bin.
-2. Open **System Settings › Privacy & Security** and scroll down to **Security**. It says Mahzen was blocked. Click **Open Anyway**.
-3. Confirm with your password or Touch ID, then click **Open Anyway** once more.
-
-On macOS 14 Sonoma and earlier, you can also right-click (or Control-click) `Mahzen.app`, choose **Open**, then **Open** again in the dialog. macOS 15 Sequoia removed this shortcut; use the steps above.
-
-There is no need to turn Gatekeeper off (`spctl --master-disable`).
-
-#### If it still does not open
-
-If macOS says Mahzen "is damaged and can't be opened", or the app quits as soon as it starts, **Open Anyway** does not help. Run these commands instead:
+If macOS says Mahzen is damaged, or it closes right away, run this in Terminal:
 
 ```sh
-# Quit Mahzen if it is running, and give it a moment to close
-osascript -e 'quit app "Mahzen"'; sleep 3
-
-# Clear the download flags and sign the app again on this Mac
 xattr -cr /Applications/Mahzen.app
 codesign --force --deep --sign - /Applications/Mahzen.app
-
-# Check: prints "valid on disk" and "satisfies its Designated Requirement"
-codesign --verify --deep --strict --verbose=1 /Applications/Mahzen.app
-
 open -a Mahzen
 ```
 
-If `xattr` answers `Operation not permitted`, macOS is still checking the app after its first launch: wait a few seconds and run it again.
+If `xattr` says `Operation not permitted`, wait a few seconds and run it again.
 
 #### After installing
 
@@ -248,7 +226,7 @@ Default start and stop commands:
 
 - **"Off · no provider found"**: no socket answers and no known provider is installed. Start your engine yourself, or set its commands in Settings › Docker Engine.
 - **The engine runs but Mahzen does not see it**: set `DOCKER_HOST` to its address, or check that the socket is one of the addresses above.
-- **"Mahzen is damaged and can't be opened"** (macOS): the quarantine flag is still on. Run the commands under [If it still does not open](#if-it-still-does-not-open).
+- **"Mahzen is damaged and can't be opened"** (macOS): see [If it does not open](#if-it-does-not-open).
 - **Exec does nothing**: install the `docker` command-line tool and check that the terminal chosen in Settings is installed.
 - **No icon on Linux**: see the GNOME note under [Linux](#linux).
 
