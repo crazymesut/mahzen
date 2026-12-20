@@ -97,7 +97,7 @@ Sistem tepsisindeki küpe bak ya da **Ctrl+Alt+D** kısayoluna bas.
 
 ### Linux
 
-Sistemine uygun paketi indir:
+[Son sürüm](https://github.com/crazymesut/mahzen/releases/latest) sayfasından sistemine uygun paketi indir ve kur:
 
 | Sistem | Paket | Kurulum |
 | --- | --- | --- |
@@ -106,19 +106,22 @@ Sistemine uygun paketi indir:
 | openSUSE | `.rpm` | `sudo zypper install --allow-unsigned-rpm ./Mahzen-*.rpm` |
 | Hepsi | `.AppImage` | `chmod +x Mahzen_*.AppImage && ./Mahzen_*.AppImage` |
 
-- Linux'ta tepsi simgesine tıklamak paneli açmaz. Paneli simgenin menüsünden (**Paneli aç**) veya **Ctrl+Alt+D** ile aç.
-- GNOME, tepsi simgelerini varsayılan olarak gizler. [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) eklentisini kur. Ubuntu'da bu eklenti hazır gelir.
-- Docker bir sistem servisi olarak çalışıyorsa başlatırken ve durdururken yönetici parolası sorulur (`pkexec systemctl`).
-- `.deb` ve `.rpm` paketleri ihtiyaç duyduklarını (WebKitGTK, GTK ve tepsi kütüphanesi) kendileri kurar; ayrıca bir şey kurman gerekmez. AppImage, WebKitGTK ve GTK'yı içinde taşır; grafik ve yazı tipi kütüphanelerini (X11, Wayland, OpenGL, fontconfig) her masaüstünde zaten bulunduğu için sistemden alır. `libfuse2` istemez, ama `fusermount` komutuna ihtiyaç duyar. Çoğu masaüstünde bu komut hazır gelir; AppImage `No suitable fusermount binary found` hatasıyla durursa FUSE 3'ü kur ya da FUSE olmadan çalıştır:
+Paneli tepsi simgesinin menüsünden (**Paneli aç**) aç ya da **Ctrl+Alt+D** kısayoluna bas.
 
-  ```sh
-  sudo apt install fuse3        # Debian, Ubuntu
-  sudo dnf install fuse3        # Fedora
-  sudo zypper install fuse3     # openSUSE
+- **GNOME:** Tepsi simgesini görmek için [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) eklentisini kur. Ubuntu'da hazır gelir.
+- **Docker sistem servisi olarak çalışıyorsa:** Mahzen onu başlatırken ve durdururken parolanı sorar.
 
-  # ya da FUSE olmadan:
-  ./Mahzen_*.AppImage --appimage-extract-and-run
-  ```
+#### AppImage açılmazsa
+
+`No suitable fusermount binary found` hatasıyla durursa FUSE 3'ü kur:
+
+```sh
+sudo apt install fuse3        # Debian, Ubuntu
+sudo dnf install fuse3        # Fedora
+sudo zypper install fuse3     # openSUSE
+```
+
+Ya da FUSE olmadan çalıştır: `./Mahzen_*.AppImage --appimage-extract-and-run`
 
 ## İlk açılış
 
