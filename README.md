@@ -9,6 +9,12 @@ Mahzen runs your Docker engine and containers from the menu bar. Start or stop t
 It works on macOS, Windows and Linux, in English and Turkish.
 
 <p align="center">
+  <a href="https://youtu.be/dmZom9CjnTU"><img src="docs/images/en-video.jpg" width="640" alt="Watch the Mahzen usage video on YouTube"></a>
+  <br>
+  <a href="https://youtu.be/dmZom9CjnTU">▶ Watch the 60-second tour</a>
+</p>
+
+<p align="center">
   <img src="docs/images/en-panel-light.png" width="320" alt="Mahzen panel, light theme">
   &nbsp;&nbsp;
   <img src="docs/images/en-panel-dark.png" width="320" alt="Mahzen panel, dark theme">

@@ -9,6 +9,12 @@ Mahzen, Docker motorunu ve konteynerlerini menü çubuğundan yönetir. Motoru t
 macOS, Windows ve Linux'ta çalışır. Arayüz Türkçe ve İngilizcedir.
 
 <p align="center">
+  <a href="https://youtu.be/baY80jdW0-I"><img src="docs/images/tr-video.jpg" width="640" alt="Mahzen kullanım videosunu YouTube'da izle"></a>
+  <br>
+  <a href="https://youtu.be/baY80jdW0-I">▶ 60 saniyelik kullanım videosunu izle</a>
+</p>
+
+<p align="center">
   <img src="docs/images/tr-panel-light.png" width="320" alt="Mahzen paneli, açık tema">
   &nbsp;&nbsp;
   <img src="docs/images/tr-panel-dark.png" width="320" alt="Mahzen paneli, koyu tema">
