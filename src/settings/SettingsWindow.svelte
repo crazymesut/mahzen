@@ -161,7 +161,7 @@
     <div class="banner" role="alert">{error}</div>
   {/if}
   {#if view}
-    {@const s = view.settings}
+    {const s = $derived(view.settings)}
     <div class="columns">
       <div class="column">
         <section class="card">
@@ -208,8 +208,7 @@
               <span class="hint">{t("settings.shortcutHint")}</span>
             </div>
             <button
-              class="shortcut"
-              class:recording
+              class={["shortcut", { recording }]}
               title={t("settings.shortcutEdit")}
               onclick={() => (recording = !recording)}
               onkeydown={onShortcutKey}
@@ -251,7 +250,7 @@
             <Switch size="medium" checked={s.checkUpdates} label={t("settings.checkUpdates")} onchange={(v) => save({ checkUpdates: v })} />
           </div>
           <div class="setting">
-            <span class="update-state" class:ready={update} title={update?.notes ?? ""}>{updateText}</span>
+            <span class={["update-state", { ready: update }]} title={update?.notes ?? ""}>{updateText}</span>
             {#if update}
               <button class="update-btn primary" disabled={installing} onclick={installUpdate}>
                 {update.canInstall ? t("update.install") : t("update.download")}
@@ -270,15 +269,13 @@
         <p class="note">{t("settings.engineText")}</p>
         <div class="providers">
           {#each view.providers as provider (provider.id)}
-            {@const tag = providerTag(provider)}
+            {const tag = $derived(providerTag(provider))}
             <button
-              class="provider"
-              class:running={tag.tone === "ok"}
-              class:chosen={s.provider === provider.id}
+              class={["provider", { running: tag.tone === "ok", chosen: s.provider === provider.id }]}
               aria-pressed={s.provider === provider.id}
               onclick={() => pickProvider(provider.id)}
             >
-              <span class="provider-dot" class:on={tag.tone === "ok"} class:found={provider.installed && tag.tone !== "ok"}></span>
+              <span class={["provider-dot", { on: tag.tone === "ok", found: provider.installed && tag.tone !== "ok" }]}></span>
               <span class="provider-text">
                 <span class="provider-name">{provider.name}</span>
                 <span class="provider-socket mono">{provider.socket}</span>
@@ -286,13 +283,13 @@
               <span class="provider-tag {tag.tone}">{tag.text}</span>
             </button>
           {/each}
-          <div class="provider static" class:running={!!view.dockerHost && view.connectedHost === view.dockerHost}>
-            <span class="provider-dot" class:on={!!view.dockerHost && view.connectedHost === view.dockerHost}></span>
+          <div class={["provider static", { running: !!view.dockerHost && view.connectedHost === view.dockerHost }]}>
+            <span class={["provider-dot", { on: !!view.dockerHost && view.connectedHost === view.dockerHost }]}></span>
             <span class="provider-text">
               <span class="provider-name">DOCKER_HOST</span>
               <span class="provider-socket mono">{view.dockerHost ?? t("provider.notSet")}</span>
             </span>
-            <span class="provider-tag muted" class:ok={!!view.dockerHost && view.connectedHost === view.dockerHost}>
+            <span class={["provider-tag muted", { ok: !!view.dockerHost && view.connectedHost === view.dockerHost }]}>
               {view.dockerHost
                 ? view.connectedHost === view.dockerHost
                   ? t("provider.running")

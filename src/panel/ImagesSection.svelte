@@ -90,7 +90,7 @@
   </div>
   {#if store.imagesOpen}
     {#each groups as group (group.key)}
-      {@const open = isOpen(group.key)}
+      {const open = $derived(isOpen(group.key))}
       <div class="group">
         <button class="toggle" aria-label={t("group.toggle")} aria-expanded={open} onclick={() => toggleGroup(group.key)}>
           <Icon name="chevron" size={13} strokeWidth={2.6} style="transform: rotate({open ? 90 : 0}deg)" />
@@ -102,14 +102,14 @@
       </div>
       {#if open}
         {#each group.images as image (image.id)}
-          {@const use = usage(image)}
-          {@const shared = sharedWith(image)}
+          {const use = $derived(usage(image))}
+          {const shared = $derived(sharedWith(image))}
           <div class="row">
             <div class="info">
               <span class="name" title={image.tags.join(", ") || image.id}>{image.name ?? "<none>:<none>"}</span>
               <span class="meta">
                 <span class="size">{formatSize(image.size)}</span>
-                <span class="badge" class:used={use.used} title={image.usedBy.join(", ")}>{use.text}</span>
+                <span class={["badge", { used: use.used }]} title={image.usedBy.join(", ")}>{use.text}</span>
                 {#if shared.length > 0}
                   <span class="badge shared" title={shared.join(", ")}>{tn("images.shared", shared.length)}</span>
                 {/if}
