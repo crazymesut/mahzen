@@ -33,7 +33,7 @@
     </button>
     <span class="name">{group.project ?? t("group.standalone")}</span>
     <span class="kind">{group.project ? t("group.compose") : t("group.standaloneKind")}</span>
-    <span class="count" class:idle={group.running === 0}>
+    <span class={["count", { idle: group.running === 0 }]}>
       {formatNumber(group.running)}/{formatNumber(total)}
     </span>
     <span class="spacer"></span>

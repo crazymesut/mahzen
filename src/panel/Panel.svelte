@@ -158,8 +158,7 @@
     <span class="logo"><Icon name="cube" size={22} strokeWidth={1.8} /></span>
     <h1 class="title">Mahzen</h1>
     <button
-      class="head-btn"
-      class:spinning={store.refreshing}
+      class={["head-btn", { spinning: store.refreshing }]}
       aria-label={t("panel.refresh")}
       title={t("panel.refresh")}
       onclick={() => store.refresh()}
@@ -182,17 +181,17 @@
         <input type="search" placeholder={t("search.placeholder")} bind:value={store.query} spellcheck="false" />
       </label>
       <div class="segment" role="group">
-        <button class:active={store.filter === "running"} aria-pressed={store.filter === "running"} onclick={() => setFilter("running")}>
+        <button class={{ active: store.filter === "running" }} aria-pressed={store.filter === "running"} onclick={() => setFilter("running")}>
           {t("filter.running")}
         </button>
-        <button class:active={store.filter === "all"} aria-pressed={store.filter === "all"} onclick={() => setFilter("all")}>
+        <button class={{ active: store.filter === "all" }} aria-pressed={store.filter === "all"} onclick={() => setFilter("all")}>
           {t("filter.all")}
         </button>
       </div>
     </div>
   {/if}
 
-  <section class="list" class:detached={!store.running}>
+  <section class={["list", { detached: !store.running }]}>
     {#if !store.running}
       <div class="empty">
         <span class="empty-icon"><Icon name="power" size={34} strokeWidth={1.6} /></span>

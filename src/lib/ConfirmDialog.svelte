@@ -34,7 +34,7 @@
     <div class="actions">
       <button class="btn" onclick={oncancel}>{t("confirm.cancel")}</button>
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="btn primary" class:danger onclick={onconfirm} autofocus>{confirmLabel}</button>
+      <button class={["btn primary", { danger }]} onclick={onconfirm} autofocus>{confirmLabel}</button>
     </div>
   </div>
 </div>

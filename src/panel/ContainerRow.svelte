@@ -32,7 +32,7 @@
   <!-- The whole row toggles the details; the name button gives keyboard access. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="row" onclick={toggle}>
-    <span class="dot" class:on={container.running}></span>
+    <span class={["dot", { on: container.running }]}></span>
     <div class="info">
       <button class="name" onclick={only(toggle)} aria-expanded="false" title={t("container.details")}>
         {container.name}

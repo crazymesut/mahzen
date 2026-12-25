@@ -205,11 +205,11 @@
     <div class="tabs-row">
       {#if session}
         {#if multi}
-          <button class="tab" class:active={tab === "all"} onclick={() => (tab = "all")}>
+          <button class={["tab", { active: tab === "all" }]} onclick={() => (tab = "all")}>
             {t("logs.all", { name: session.title })}
           </button>
           {#each session.sources as source, index (source.id)}
-            <button class="tab" class:active={tab === index} title={source.name} onclick={() => (tab = index)}>
+            <button class={["tab", { active: tab === index }]} title={source.name} onclick={() => (tab = index)}>
               <span class="tab-dot" style="background: {color(index)}"></span>{source.label}
             </button>
           {/each}
@@ -224,7 +224,7 @@
       <button class="tool" onclick={save}>{t("logs.save")}</button>
     </div>
     <div class="filter-row">
-      <label class="search" class:invalid={regex === undefined}>
+      <label class={["search", { invalid: regex === undefined }]}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
         </svg>
@@ -233,13 +233,13 @@
         {#if regex === undefined}<span class="invalid-text">{t("logs.badRegex")}</span>{/if}
       </label>
       <div class="levels" role="group">
-        <button class="level" class:active={level === "all"} aria-pressed={level === "all"} onclick={() => (level = "all")}>
+        <button class={["level", { active: level === "all" }]} aria-pressed={level === "all"} onclick={() => (level = "all")}>
           {t("logs.level.all")}
         </button>
-        <button class="level warn" class:active={level === "warn"} aria-pressed={level === "warn"} onclick={() => (level = "warn")}>
+        <button class={["level warn", { active: level === "warn" }]} aria-pressed={level === "warn"} onclick={() => (level = "warn")}>
           {t("logs.level.warn")}
         </button>
-        <button class="level error" class:active={level === "error"} aria-pressed={level === "error"} onclick={() => (level = "error")}>
+        <button class={["level error", { active: level === "error" }]} aria-pressed={level === "error"} onclick={() => (level = "error")}>
           {t("logs.level.error")}
         </button>
       </div>
