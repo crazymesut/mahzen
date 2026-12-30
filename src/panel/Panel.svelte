@@ -203,8 +203,7 @@
     <span class="logo"><Icon name="cube" size={22} strokeWidth={1.8} /></span>
     <h1 class="title">Mahzen</h1>
     <button
-      class="head-btn"
-      class:spinning={store.refreshing}
+      class={["head-btn", { spinning: store.refreshing }]}
       aria-label={t("panel.refresh")}
       title={t("panel.refresh")}
       onclick={() => store.refresh()}
@@ -224,7 +223,7 @@
   {/if}
 
   {#if store.running && store.tab !== "disk"}
-    {@const placeholder = t(`search.${store.tab}`)}
+    {const placeholder = $derived(t(`search.${store.tab}`))}
     <div class="toolbar">
       <label class="search">
         <Icon name="search" size={14} strokeWidth={2.2} />
@@ -233,10 +232,10 @@
       </label>
       {#if store.tab === "containers"}
         <div class="segment" role="group">
-          <button class:active={store.filter === "running"} aria-pressed={store.filter === "running"} onclick={() => setFilter("running")}>
+          <button class={{ active: store.filter === "running" }} aria-pressed={store.filter === "running"} onclick={() => setFilter("running")}>
             {t("filter.running")}
           </button>
-          <button class:active={store.filter === "all"} aria-pressed={store.filter === "all"} onclick={() => setFilter("all")}>
+          <button class={{ active: store.filter === "all" }} aria-pressed={store.filter === "all"} onclick={() => setFilter("all")}>
             {t("filter.all")}
           </button>
         </div>
@@ -245,9 +244,7 @@
   {/if}
 
   <section
-    class="list"
-    class:detached={!store.running}
-    class:flush={store.running && store.tab === "disk"}
+    class={["list", { detached: !store.running, flush: store.running && store.tab === "disk" }]}
     id="tab-panel"
     role={store.running ? "tabpanel" : undefined}
     aria-labelledby={store.running ? `tab-${store.tab}` : undefined}

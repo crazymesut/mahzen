@@ -49,11 +49,11 @@
     <path {d} />
   {/each}
   {#each shape.rects ?? [] as r (r)}
-    {@const [x, y, w, h, rx] = r.split(" ")}
+    {const [x, y, w, h, rx] = $derived(r.split(" "))}
     <rect {x} {y} width={w} height={h} {rx} />
   {/each}
   {#each shape.circles ?? [] as c (c)}
-    {@const [cx, cy, radius] = c.split(" ")}
+    {const [cx, cy, radius] = $derived(c.split(" "))}
     <circle {cx} {cy} r={radius} />
   {/each}
 </svg>

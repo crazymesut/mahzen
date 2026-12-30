@@ -98,7 +98,7 @@
 </script>
 
 {#each sections as section (section.key)}
-  {@const open = store.isOpen(section.key)}
+  {const open = $derived(store.isOpen(section.key))}
   <div>
     <GroupHead
       name={section.name}
@@ -115,15 +115,15 @@
     </GroupHead>
     {#if open}
       {#each section.items as item (item.id)}
-        {@const use = usage(item)}
-        {@const shared = sharedWith(item)}
+        {const use = $derived(usage(item))}
+        {const shared = $derived(sharedWith(item))}
         <div class="row">
           <div class="info">
             <span class="name" title={item.title}>{item.name}</span>
             <span class="meta">
               <span class="detail">{item.detail}</span>
               {#if use}
-                <span class="badge" class:used={item.usedBy.length > 0} title={item.usedBy.join(", ")}>{use}</span>
+                <span class={["badge", { used: item.usedBy.length > 0 }]} title={item.usedBy.join(", ")}>{use}</span>
               {/if}
               {#if shared.length > 0}
                 <span class="badge shared" title={shared.join(", ")}>{tn("usage.shared", shared.length)}</span>

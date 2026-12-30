@@ -22,9 +22,7 @@
 <button
   type="button"
   role="switch"
-  class="switch {size} {tone}"
-  class:on={checked}
-  class:busy
+  class={["switch", size, tone, { on: checked, busy }]}
   aria-checked={checked}
   aria-busy={busy}
   aria-label={label}

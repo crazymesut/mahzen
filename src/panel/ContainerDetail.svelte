@@ -79,7 +79,7 @@
 
 <div class="detail">
   <button class="head" onclick={onclose} aria-expanded="true" title={t("container.details")}>
-    <span class="dot" class:on={container.running}></span>
+    <span class={["dot", { on: container.running }]}></span>
     <span class="head-text">
       <span class="name">{container.name}</span>
       <span class="subtitle">{subtitle}</span>
