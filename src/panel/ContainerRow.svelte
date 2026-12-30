@@ -5,6 +5,7 @@
   import type { Container } from "../lib/types";
   import { copy, openExec, openLogs, openUrl, start, stop } from "./actions";
   import ContainerDetail from "./ContainerDetail.svelte";
+  import { askRemoveContainer } from "./dialogs";
   import { store } from "./store.svelte";
 
   let { container }: { container: Container } = $props();
@@ -67,6 +68,12 @@
         <button class="icon green" aria-label={t("container.start")} title={t("container.start")} disabled={busy} onclick={only(() => start(container))}>
           <Icon name="play" size={15} />
         </button>
+        {#if container.unused}
+          {@const label = t("usage.remove", { name: container.name })}
+          <button class="icon danger" aria-label={label} title={label} disabled={busy} onclick={only(() => askRemoveContainer(container))}>
+            <Icon name="trash" size={15} strokeWidth={1.9} />
+          </button>
+        {/if}
       {/if}
     </div>
   </div>
@@ -173,5 +180,9 @@
 
   .icon.green {
     color: var(--ok-text);
+  }
+
+  .icon.danger {
+    color: var(--danger);
   }
 </style>

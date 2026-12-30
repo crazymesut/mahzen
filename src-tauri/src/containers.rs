@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use bollard::Docker;
 use bollard::models::{ContainerSummary, EventMessage, EventMessageTypeEnum};
-use bollard::query_parameters::{EventsOptionsBuilder, ListContainersOptionsBuilder};
+use bollard::query_parameters::{
+    EventsOptionsBuilder, ListContainersOptionsBuilder, RemoveContainerOptionsBuilder,
+};
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
@@ -18,12 +20,15 @@ use tauri_plugin_notification::NotificationExt;
 use crate::engine::Engine;
 use crate::error::{AppError, AppResult};
 use crate::i18n::t;
+use crate::images::PruneSummary;
 use crate::settings::SettingsStore;
 
 pub const LIST_EVENT: &str = "containers:list";
 
 pub const PROJECT_LABEL: &str = "com.docker.compose.project";
 pub const SERVICE_LABEL: &str = "com.docker.compose.service";
+/// Version of the compose that made the container: 1.x is the old `docker-compose`.
+const COMPOSE_VERSION_LABEL: &str = "com.docker.compose.version";
 
 /// Events arriving within this window cause a single refresh.
 const DEBOUNCE: Duration = Duration::from_millis(250);
@@ -54,7 +59,46 @@ pub struct Container {
     pub ports: Vec<Port>,
     pub project: Option<String>,
     pub service: Option<String>,
+    /// Made by the old `docker-compose` (v1) rather than `docker compose`.
+    pub legacy_compose: bool,
+    /// Outside any compose project and not in use; the cleanup removes these.
+    pub unused: bool,
     pub created: i64,
+    /// Names of the volumes it mounts.
+    #[serde(skip)]
+    pub volumes: Vec<String>,
+    /// Names of the networks it is on, also while it is stopped.
+    #[serde(skip)]
+    pub networks: Vec<String>,
+}
+
+/// Who uses an image, a volume or a network.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Users {
+    /// Names of the containers (running or not), sorted.
+    pub used_by: Vec<String>,
+    /// Compose projects of those containers, sorted.
+    pub projects: Vec<String>,
+    /// A container outside any compose project is among them.
+    pub standalone: bool,
+}
+
+impl Users {
+    pub fn of<'a>(containers: impl Iterator<Item = &'a Container>) -> Self {
+        let mut users = Self::default();
+        for container in containers {
+            users.used_by.push(container.name.clone());
+            match &container.project {
+                Some(project) => users.projects.push(project.clone()),
+                None => users.standalone = true,
+            }
+        }
+        users.used_by.sort();
+        users.projects.sort();
+        users.projects.dedup();
+        users
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -62,6 +106,8 @@ pub struct Container {
 pub struct Group {
     /// Compose project; `None` for containers outside any project.
     pub project: Option<String>,
+    /// The project was made by the old `docker-compose` (v1).
+    pub legacy_compose: bool,
     pub containers: Vec<Container>,
     pub running: usize,
 }
@@ -117,18 +163,39 @@ impl From<ContainerSummary> for Container {
         ports.dedup_by(|a, b| {
             a.public == b.public && a.private == b.private && a.protocol == b.protocol
         });
+        let project = labels.get(PROJECT_LABEL).cloned();
+        let volumes = summary
+            .mounts
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| m.typ.as_deref() == Some("volume"))
+            .filter_map(|m| m.name)
+            .collect();
+        let networks = summary
+            .network_settings
+            .and_then(|n| n.networks)
+            .unwrap_or_default()
+            .into_keys()
+            .collect();
         Self {
             id: summary.id.unwrap_or_default(),
             name,
             image: summary.image.unwrap_or_default(),
             image_id: summary.image_id.unwrap_or_default(),
             running: state == "running",
+            // Paused and restarting containers are still in use.
+            unused: project.is_none() && matches!(state.as_str(), "exited" | "created" | "dead"),
             state,
             status: summary.status.unwrap_or_default(),
             ports,
-            project: labels.get(PROJECT_LABEL).cloned(),
+            project,
             service: labels.get(SERVICE_LABEL).cloned(),
+            legacy_compose: labels
+                .get(COMPOSE_VERSION_LABEL)
+                .is_some_and(|v| v.trim_start_matches('v').starts_with("1.")),
             created: summary.created.unwrap_or_default(),
+            volumes,
+            networks,
         }
     }
 }
@@ -151,6 +218,7 @@ pub fn build_list(containers: Vec<Container>) -> ContainerList {
             containers.sort_by_key(|c| c.name.to_lowercase());
             Group {
                 project: containers[0].project.clone(),
+                legacy_compose: containers.iter().any(|c| c.legacy_compose),
                 running: containers.iter().filter(|c| c.running).count(),
                 containers,
             }
@@ -227,10 +295,14 @@ pub async fn on_connection_changed(app: &AppHandle, docker: Option<Docker>) {
                 eprintln!("Container refresh failed: {error}");
             }
             let _ = crate::images::refresh(app).await;
+            let _ = crate::volumes::refresh(app).await;
+            let _ = crate::networks::refresh(app).await;
         }
         None => {
             publish(app, ContainerList::default());
             crate::images::clear(app);
+            crate::volumes::clear(app);
+            crate::networks::clear(app);
         }
     }
 }
@@ -240,6 +312,24 @@ pub async fn on_connection_changed(app: &AppHandle, docker: Option<Docker>) {
 pub struct Effect {
     pub containers: bool,
     pub images: bool,
+    pub volumes: bool,
+    pub networks: bool,
+}
+
+impl Effect {
+    const ALL: Self = Self {
+        containers: true,
+        images: true,
+        volumes: true,
+        networks: true,
+    };
+
+    fn merge(&mut self, other: Self) {
+        self.containers |= other.containers;
+        self.images |= other.images;
+        self.volumes |= other.volumes;
+        self.networks |= other.networks;
+    }
 }
 
 pub fn effect_of(kind: Option<EventMessageTypeEnum>, action: &str) -> Effect {
@@ -261,18 +351,33 @@ pub fn effect_of(kind: Option<EventMessageTypeEnum>, action: &str) -> Effect {
                     | "update"
                     | "oom"
             ) || action.starts_with("health_status");
+            // What containers use changes when they come and go.
+            let usage = matches!(action, "create" | "destroy");
             Effect {
                 containers: relevant,
-                // Image usage changes when containers come and go.
-                images: matches!(action, "create" | "destroy"),
+                images: usage,
+                volumes: usage,
+                networks: usage,
             }
         }
         Some(EventMessageTypeEnum::IMAGE) => Effect {
-            containers: false,
             images: matches!(
                 action,
                 "pull" | "tag" | "untag" | "delete" | "import" | "load" | "prune"
             ),
+            ..Effect::default()
+        },
+        Some(EventMessageTypeEnum::VOLUME) => Effect {
+            // Mounts come with every container start and change nothing here.
+            volumes: matches!(action, "create" | "destroy" | "prune"),
+            ..Effect::default()
+        },
+        Some(EventMessageTypeEnum::NETWORK) => Effect {
+            networks: matches!(
+                action,
+                "create" | "destroy" | "remove" | "prune" | "connect" | "disconnect"
+            ),
+            ..Effect::default()
         },
         _ => Effect::default(),
     }
@@ -361,12 +466,13 @@ async fn listen(app: AppHandle, docker: Docker) {
 /// are reloaded once because events may have been missed while the stream was down.
 async fn follow_events(app: &AppHandle, docker: &Docker, resync: bool) {
     let mut filters = HashMap::new();
-    filters.insert("type", vec!["container", "image"]);
+    filters.insert("type", vec!["container", "image", "volume", "network"]);
     let options = EventsOptionsBuilder::default().filters(&filters).build();
     let mut stream = docker.events(Some(options));
-    let mut pending = Effect {
-        containers: resync,
-        images: resync,
+    let mut pending = if resync {
+        Effect::ALL
+    } else {
+        Effect::default()
     };
     let mut deadline = resync.then(|| tokio::time::Instant::now() + DEBOUNCE);
 
@@ -376,9 +482,8 @@ async fn follow_events(app: &AppHandle, docker: &Docker, resync: bool) {
             event = stream.next() => match event {
                 Some(Ok(event)) => {
                     let effect = handle_event(app, &event);
-                    pending.containers |= effect.containers;
-                    pending.images |= effect.images;
-                    if (effect.containers || effect.images) && deadline.is_none() {
+                    pending.merge(effect);
+                    if effect != Effect::default() && deadline.is_none() {
                         deadline = Some(tokio::time::Instant::now() + DEBOUNCE);
                     }
                 }
@@ -400,6 +505,12 @@ async fn follow_events(app: &AppHandle, docker: &Docker, resync: bool) {
                 }
                 if pending.images {
                     let _ = crate::images::refresh(app).await;
+                }
+                if pending.volumes {
+                    let _ = crate::volumes::refresh(app).await;
+                }
+                if pending.networks {
+                    let _ = crate::networks::refresh(app).await;
                 }
                 pending = Effect::default();
             }
@@ -573,13 +684,70 @@ pub async fn containers_stop_all(app: AppHandle) -> AppResult<()> {
     apply_all(&app, targets, Action::Stop).await
 }
 
+/// Removes a stopped container without force, so the engine refuses it if it was
+/// started meanwhile. Its volumes stay.
+async fn remove(docker: &Docker, container: &Container) -> AppResult<()> {
+    let options = RemoveContainerOptionsBuilder::default()
+        .force(false)
+        .v(false)
+        .build();
+    docker
+        .remove_container(&container.id, Some(options))
+        .await
+        .map_err(|e| AppError::docker_on("error.container.remove", &container.name, e))
+}
+
+/// Removes one unused container.
+#[tauri::command]
+pub async fn container_remove(app: AppHandle, id: String) -> AppResult<()> {
+    let docker = app.state::<Engine>().docker()?;
+    let list = fetch(&docker).await?;
+    let container = list
+        .find(&id)
+        .filter(|c| c.unused)
+        .ok_or_else(|| AppError::t("error.container.missing", &[]))?;
+    let result = remove(&docker, container).await;
+    let _ = refresh(&app).await;
+    result
+}
+
+/// Removes every unused container. Stopped containers of compose projects stay, which
+/// is why this is not the engine's own prune.
+#[tauri::command]
+pub async fn containers_prune(app: AppHandle) -> AppResult<PruneSummary> {
+    let docker = app.state::<Engine>().docker()?;
+    let options = ListContainersOptionsBuilder::default()
+        .all(true)
+        .size(true)
+        .build();
+    let unused: Vec<(Container, i64)> = docker
+        .list_containers(Some(options))
+        .await
+        .map_err(|e| AppError::docker("error.containers.list", e))?
+        .into_iter()
+        .map(|summary| {
+            let size = summary.size_rw.unwrap_or(0);
+            (Container::from(summary), size)
+        })
+        .filter(|(container, _)| container.unused)
+        .collect();
+    let results = join_all(unused.iter().map(|(c, _)| remove(&docker, c))).await;
+    let _ = refresh(&app).await;
+    results.into_iter().collect::<AppResult<Vec<()>>>()?;
+    Ok(PruneSummary {
+        count: unused.len(),
+        size: unused.iter().map(|(_, size)| size).sum(),
+        at_least: false,
+    })
+}
+
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use bollard::models::{ContainerSummaryStateEnum, PortSummary, PortSummaryTypeEnum};
 
     use super::*;
 
-    fn container(name: &str, project: Option<&str>, running: bool) -> Container {
+    pub fn container(name: &str, project: Option<&str>, running: bool) -> Container {
         Container {
             id: format!("id-{name}"),
             name: name.into(),
@@ -591,7 +759,11 @@ mod tests {
             ports: vec![],
             project: project.map(Into::into),
             service: None,
+            legacy_compose: false,
+            unused: project.is_none() && !running,
             created: 0,
+            volumes: vec![],
+            networks: vec![],
         }
     }
 
@@ -647,10 +819,49 @@ mod tests {
         assert_eq!(effect_of(container, "exec_start: sh"), Effect::default());
         assert!(effect_of(container, "destroy").images);
         assert!(effect_of(Some(EventMessageTypeEnum::IMAGE), "pull").images);
+        assert!(effect_of(container, "create").volumes);
+        assert!(effect_of(Some(EventMessageTypeEnum::NETWORK), "connect").networks);
         assert_eq!(
-            effect_of(Some(EventMessageTypeEnum::NETWORK), "connect"),
+            effect_of(Some(EventMessageTypeEnum::VOLUME), "mount"),
             Effect::default()
         );
+    }
+
+    #[test]
+    fn only_stopped_standalone_containers_are_unused() {
+        let unused = |state, project: Option<&str>| {
+            let labels = project.map(|p| HashMap::from([(PROJECT_LABEL.into(), p.into())]));
+            Container::from(ContainerSummary {
+                state: Some(state),
+                labels,
+                ..ContainerSummary::default()
+            })
+            .unused
+        };
+        assert!(unused(ContainerSummaryStateEnum::EXITED, None));
+        assert!(unused(ContainerSummaryStateEnum::CREATED, None));
+        assert!(!unused(ContainerSummaryStateEnum::PAUSED, None));
+        assert!(!unused(ContainerSummaryStateEnum::RESTARTING, None));
+        assert!(!unused(ContainerSummaryStateEnum::RUNNING, None));
+        assert!(!unused(ContainerSummaryStateEnum::EXITED, Some("shop")));
+    }
+
+    #[test]
+    fn the_compose_version_tells_the_old_tool_apart() {
+        let legacy = |version: &str| {
+            Container::from(ContainerSummary {
+                labels: Some(HashMap::from([
+                    (PROJECT_LABEL.into(), "shop".into()),
+                    (COMPOSE_VERSION_LABEL.into(), version.into()),
+                ])),
+                ..ContainerSummary::default()
+            })
+            .legacy_compose
+        };
+        assert!(legacy("1.29.2"));
+        assert!(!legacy("2.39.2"));
+        assert!(!legacy("v5.0.1"));
+        assert!(!legacy("10.1.0"));
     }
 
     #[test]

@@ -7,10 +7,14 @@
 import type {
   Container,
   ContainerList,
+  DiskUsage,
+  DockerNetwork,
   EngineStatus,
   ImageList,
   LogLine,
   SettingsView,
+  Users,
+  Volume,
 } from "./types";
 
 const params = new URLSearchParams(location.search);
@@ -19,6 +23,9 @@ const update = params.get("update")
   ? { version: "0.2.0", currentVersion: "0.1.0", notes: "Health status for containers.", canInstall: true }
   : null;
 const listeners = new Map<string, Set<(payload: unknown) => void>>();
+
+/** The project made by the old `docker-compose`. */
+const LEGACY = "blog";
 
 function container(
   name: string,
@@ -38,6 +45,8 @@ function container(
     ports: ports.map(([pub, priv]) => ({ public: pub, private: priv, ip: "0.0.0.0", protocol: "tcp" })),
     project,
     service: project ? name.replace(`${project}-`, "").replace(/-\d+$/, "") : null,
+    legacyCompose: project === LEGACY,
+    unused: !project && !running,
     created: 0,
   };
 }
@@ -61,10 +70,77 @@ function list(): ContainerList {
         container("crm-soketi-1", "quay.io/soketi/soketi:1.6.1-16-debian", false, "crm", [[6001, 6001]]),
       ],
     },
-    { project: null, containers: [container("mailpit", "axllent/mailpit", true, null, [[8025, 8025]])] },
-  ].map((g) => ({ ...g, running: g.containers.filter((c) => c.running).length }));
+    {
+      project: LEGACY,
+      containers: [
+        container("blog_db_1", "mysql:5.7", true, LEGACY, [[3307, 3306]]),
+        container("blog_web_1", "php:7.4-apache", true, LEGACY, [[8090, 80]]),
+      ],
+    },
+    {
+      project: null,
+      containers: [
+        container("gallant_morse", "alpine:3.20", false, null),
+        container("mailpit", "axllent/mailpit", true, null, [[8025, 8025]]),
+        container("test-redis", "redis:7-alpine", false, null),
+      ],
+    },
+  ].map((g) => ({ ...g, legacyCompose: g.project === LEGACY, running: g.containers.filter((c) => c.running).length }));
   const all = groups.flatMap((g) => g.containers);
   return { groups, running: all.filter((c) => c.running).length, total: all.length };
+}
+
+/** Mock containers are named "<project>-<service>-<n>" (or with "_"); others are standalone. */
+function users(usedBy: string[]): Users {
+  const compose = /[-_]\d+$/;
+  return {
+    usedBy,
+    projects: [...new Set(usedBy.filter((c) => compose.test(c)).map((c) => c.split(/[-_]/)[0]))].sort(),
+    standalone: usedBy.some((c) => !compose.test(c)),
+  };
+}
+
+const volumeRows: [string, number, string[], boolean?][] = [
+  ["blog_db_data", 512e6, ["blog_db_1"]],
+  ["crm_storage", 240e6, ["crm-queue-1", "crm-scheduler-1"]],
+  ["mailpit-data", 6e6, ["mailpit"]],
+  ["pgdata-old", 1.4e9, []],
+  ["shop_db-data", 386e6, ["shop-db-1"]],
+  ["shop_uploads", 1.1e9, ["shop-app-1"]],
+  ["3f9c1e7ab2d04c58e6f13f9c1e7ab2d04c58e6f13f9c1e7ab2d04c58e6f1a0b1", 92e6, [], true],
+];
+
+function volumeList(): Volume[] {
+  if (!engineOn) return [];
+  return volumeRows.map(([name, , usedBy, anonymous = false]) => ({ name, driver: "local", anonymous, ...users(usedBy) }));
+}
+
+function networkList(): DockerNetwork[] {
+  if (!engineOn) return [];
+  const rows: [string, string, string | null, string[], boolean?][] = [
+    ["blog_default", "bridge", "172.20.0.0/16", ["blog_db_1", "blog_web_1"]],
+    ["bridge", "bridge", "172.17.0.0/16", ["mailpit"], true],
+    ["crm_default", "bridge", "172.19.0.0/16", ["crm-nginx-1", "crm-queue-1", "crm-scheduler-1", "crm-soketi-1"]],
+    ["host", "host", null, [], true],
+    ["none", "null", null, [], true],
+    ["old-project_default", "bridge", "172.22.0.0/16", []],
+    ["proxy", "bridge", "172.21.0.0/16", ["crm-nginx-1", "shop-app-1"]],
+    ["shop_default", "bridge", "172.18.0.0/16", ["shop-app-1", "shop-db-1"]],
+  ];
+  return rows.map(([name, driver, subnet, usedBy, system = false]) => ({ id: name, name, driver, subnet, system, ...users(usedBy) }));
+}
+
+function diskUsage(): DiskUsage {
+  const sum = (rows: typeof volumeRows) => rows.reduce((total, [, size]) => total + size, 0);
+  const unused = volumeRows.filter(([, , usedBy]) => usedBy.length === 0);
+  const l = imageList();
+  return {
+    images: { count: l.images.length, size: l.totalSize, unused: l.unused, reclaimable: l.unusedSize },
+    volumes: { count: volumeRows.length, size: sum(volumeRows), unused: unused.length, reclaimable: sum(unused) },
+    containers: { count: list().total, size: 128e6, unused: 2, reclaimable: 12e6 },
+    buildCache: { count: 38, size: 2.9e9, unused: 26, reclaimable: 2.1e9 },
+    volumeSizes: Object.fromEntries(volumeRows.map(([name, size]) => [name, size])),
+  };
 }
 
 function imageList(): ImageList {
@@ -76,6 +152,10 @@ function imageList(): ImageList {
     ["quay.io/soketi/soketi:1.6.1-16-debian", 310e6, ["crm-soketi-1"]],
     ["nginx:1.27-alpine", 48e6, ["crm-nginx-1"]],
     ["axllent/mailpit", 24e6, ["mailpit"]],
+    ["mysql:5.7", 501e6, ["blog_db_1"]],
+    ["php:7.4-apache", 453e6, ["blog_web_1"]],
+    ["redis:7-alpine", 41e6, ["test-redis"]],
+    ["alpine:3.20", 8e6, ["gallant_morse"]],
     ["node:20-alpine", 135e6, []],
     [null, 612e6, []],
   ];
@@ -85,10 +165,7 @@ function imageList(): ImageList {
     tags: name ? [name] : [],
     size,
     created: 0,
-    usedBy,
-    // Mock containers are named "<project>-<service>-<n>"; others are standalone.
-    projects: [...new Set(usedBy.filter((c) => /-\d+$/.test(c)).map((c) => c.split("-")[0]))].sort(),
-    standalone: usedBy.some((c) => !/-\d+$/.test(c)),
+    ...users(usedBy),
     dangling: !name,
   }));
   const unused = images.filter((i) => i.usedBy.length === 0);
@@ -166,6 +243,19 @@ export function mockCall(command: string, args: Record<string, unknown> = {}): u
       return list();
     case "images_list":
       return imageList();
+    case "volumes_list":
+      return volumeList();
+    case "networks_list":
+      return networkList();
+    case "disk_usage":
+      return diskUsage();
+    case "images_prune":
+    case "containers_prune":
+    case "build_cache_prune":
+      return { count: 2, size: 12e6, atLeast: false };
+    case "volumes_prune":
+    case "networks_prune":
+      return 2;
     case "images_prune_preview": {
       const l = imageList();
       return { count: l.unused, size: l.unusedSize, atLeast: false };

@@ -344,6 +344,8 @@ pub async fn engine_refresh(app: AppHandle) {
     if app.state::<Engine>().connection().is_some() {
         let _ = crate::containers::refresh(&app).await;
         let _ = crate::images::refresh(&app).await;
+        let _ = crate::volumes::refresh(&app).await;
+        let _ = crate::networks::refresh(&app).await;
     }
 }
 

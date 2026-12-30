@@ -13,7 +13,7 @@ use bollard::query_parameters::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::containers::{Container, Live};
+use crate::containers::{Container, Live, Users};
 use crate::engine::Engine;
 use crate::error::{AppError, AppResult};
 
@@ -30,12 +30,8 @@ pub struct Image {
     pub tags: Vec<String>,
     pub size: i64,
     pub created: i64,
-    /// Names of containers (running or not) made from this image.
-    pub used_by: Vec<String>,
-    /// Compose projects whose containers use the image, sorted.
-    pub projects: Vec<String>,
-    /// A container outside any compose project uses the image.
-    pub standalone: bool,
+    #[serde(flatten)]
+    pub users: Users,
     /// No tag at all: left behind by a rebuild or pull.
     pub dangling: bool,
     /// Bytes in layers other images share; `None` when the engine did not say.
@@ -88,23 +84,14 @@ pub fn build_list<'a>(
             let containers = users
                 .get(summary.id.as_str())
                 .map_or(&[][..], Vec::as_slice);
-            let mut used_by: Vec<String> = containers.iter().map(|c| c.name.clone()).collect();
-            used_by.sort();
-            let mut projects: Vec<String> = containers
-                .iter()
-                .filter_map(|c| c.project.clone())
-                .collect();
-            projects.sort();
-            projects.dedup();
+            let users = Users::of(containers.iter().copied());
             Image {
                 name: tags.first().cloned(),
                 dangling: tags.is_empty(),
                 tags,
                 size: summary.size,
                 created: summary.created,
-                used_by,
-                projects,
-                standalone: containers.iter().any(|c| c.project.is_none()),
+                users,
                 shared_size: (summary.shared_size >= 0).then_some(summary.shared_size),
                 id: summary.id,
             }
@@ -112,13 +99,16 @@ pub fn build_list<'a>(
         .collect();
     // In use first, then by name; dangling images last.
     images.sort_by(|a, b| {
-        (a.dangling, a.used_by.is_empty(), &a.name).cmp(&(
+        (a.dangling, a.users.used_by.is_empty(), &a.name).cmp(&(
             b.dangling,
-            b.used_by.is_empty(),
+            b.users.used_by.is_empty(),
             &b.name,
         ))
     });
-    let unused: Vec<&Image> = images.iter().filter(|i| i.used_by.is_empty()).collect();
+    let unused: Vec<&Image> = images
+        .iter()
+        .filter(|i| i.users.used_by.is_empty())
+        .collect();
     ImageList {
         total_size: images.iter().map(|i| i.size).sum(),
         unused: unused.len(),
@@ -150,7 +140,7 @@ async fn fetch(docker: &Docker, app: &AppHandle) -> AppResult<ImageList> {
 
 /// The list to decide deletions on: containers are always listed fresh, and when that
 /// fails so does this, because a stale list could call a used image unused.
-async fn fetch_fresh(docker: &Docker, shared_size: bool) -> AppResult<ImageList> {
+pub async fn fetch_fresh(docker: &Docker, shared_size: bool) -> AppResult<ImageList> {
     let summaries = list_images(docker, shared_size).await?;
     let containers = crate::containers::fetch(docker).await?;
     Ok(build_list(summaries, containers.containers()))
@@ -161,7 +151,7 @@ pub fn prune_estimate(list: &ImageList) -> PruneSummary {
     let unused: Vec<&Image> = list
         .images
         .iter()
-        .filter(|i| i.used_by.is_empty())
+        .filter(|i| i.users.used_by.is_empty())
         .collect();
     let unique: Option<i64> = unused
         .iter()
@@ -267,10 +257,13 @@ pub async fn image_remove(app: AppHandle, id: String) -> AppResult<()> {
         .find(|i| i.id == id)
         .ok_or_else(|| AppError::t("error.image.missing", &[]))?;
     let label = image.name.clone().unwrap_or_else(|| short_id(&image.id));
-    if !image.used_by.is_empty() {
+    if !image.users.used_by.is_empty() {
         return Err(AppError::t(
             "error.image.inUse",
-            &[("name", &label), ("containers", &image.used_by.join(", "))],
+            &[
+                ("name", &label),
+                ("containers", &image.users.used_by.join(", ")),
+            ],
         ));
     }
     let result = remove_unforced(&docker, image).await;
@@ -335,17 +328,8 @@ mod tests {
 
     fn container(name: &str, image_id: &str, project: Option<&str>) -> Container {
         Container {
-            id: name.into(),
-            name: name.into(),
-            image: String::new(),
             image_id: image_id.into(),
-            state: "exited".into(),
-            status: String::new(),
-            running: false,
-            ports: vec![],
-            project: project.map(Into::into),
-            service: None,
-            created: 0,
+            ..crate::containers::tests::container(name, project, false)
         }
     }
 
@@ -370,10 +354,13 @@ mod tests {
             names,
             [Some("nginx:1.27".into()), Some("redis:7".into()), None]
         );
-        assert_eq!(list.images[0].used_by, ["db-1", "proxy", "web-1", "web-2"]);
-        assert_eq!(list.images[0].projects, ["blog", "shop"]);
-        assert!(list.images[0].standalone);
-        assert!(list.images[1].projects.is_empty() && !list.images[1].standalone);
+        assert_eq!(
+            list.images[0].users.used_by,
+            ["db-1", "proxy", "web-1", "web-2"]
+        );
+        assert_eq!(list.images[0].users.projects, ["blog", "shop"]);
+        assert!(list.images[0].users.standalone);
+        assert!(list.images[1].users.projects.is_empty() && !list.images[1].users.standalone);
         assert!(list.images[2].dangling);
         assert_eq!(
             (list.unused, list.unused_size, list.total_size),

@@ -2,23 +2,30 @@
   import ConfirmDialog from "../lib/ConfirmDialog.svelte";
   import Icon from "../lib/Icon.svelte";
   import { formatNumber, formatSize, t, tn } from "../lib/i18n.svelte";
-  import { app, containers, errorMessage, images, panel } from "../lib/ipc";
+  import { app, errorMessage, panel } from "../lib/ipc";
   import { matches } from "../lib/ports";
-  import type { Image, PruneSummary } from "../lib/types";
+  import type { Container, Group } from "../lib/types";
   import ContainerGroup from "./ContainerGroup.svelte";
+  import {
+    askPruneImages,
+    askPruneNetworks,
+    askPruneVolumes,
+    askQuit,
+    askRemoveImage,
+    askRemoveNetwork,
+    askRemoveVolume,
+    askStopAll,
+  } from "./dialogs";
+  import DiskTab from "./DiskTab.svelte";
   import EngineCard from "./EngineCard.svelte";
-  import ImagesSection from "./ImagesSection.svelte";
+  import ResourceList, { type Resource } from "./ResourceList.svelte";
+  import Tabs from "./Tabs.svelte";
   import UpdateBanner from "./UpdateBanner.svelte";
-  import { store } from "./store.svelte";
-
-  type Dialog =
-    | { kind: "quit" }
-    | { kind: "stopAll" }
-    | { kind: "removeImage"; image: Image }
-    | { kind: "prune"; summary: PruneSummary };
+  import { reclaimable, store } from "./store.svelte";
 
   let root: HTMLElement;
-  let dialog = $state<Dialog | null>(null);
+  /** The panel has the focus. Starts true so the first measurement does not wait for it. */
+  let active = $state(true);
 
   $effect(() => {
     let stop: (() => void) | undefined;
@@ -39,33 +46,124 @@
     return () => observer.disconnect();
   });
 
-  const groups = $derived(
-    store.list.groups
-      .map((group) => ({
-        group,
-        visible: group.containers.filter(
+  // Measuring the disk is slow, so it is done when someone looks: once to show the
+  // total, then again after changes while a tab that shows sizes is open.
+  $effect(() => {
+    const shown = store.tab === "disk" || store.tab === "volumes" || store.disk === null;
+    if (!store.running || !active || !shown || !store.diskStale || store.diskLoading) return;
+    const timer = setTimeout(() => store.loadDisk(), store.disk ? 800 : 0);
+    return () => clearTimeout(timer);
+  });
+
+  type Shown = { key: string; group: Group; visible: Container[]; unused: boolean };
+
+  /** The core's groups, with the unused containers split off into a last one. */
+  const groups = $derived.by((): Shown[] => {
+    const all = store.list.groups.map((group) => ({
+      key: `group:${group.project ?? ""}`,
+      group: { ...group, containers: group.containers.filter((c) => !c.unused) },
+      unused: false,
+    }));
+    const unused = store.list.groups.flatMap((group) => group.containers.filter((c) => c.unused));
+    all.push({
+      key: "unused",
+      group: { project: null, legacyCompose: false, containers: unused, running: 0 },
+      unused: true,
+    });
+    return all
+      .map((entry) => ({
+        ...entry,
+        visible: entry.group.containers.filter(
           (c) => (store.filter === "all" || c.running) && matches(c, store.query),
         ),
       }))
-      .filter(({ visible }) => visible.length > 0),
+      .filter(({ visible }) => visible.length > 0);
+  });
+
+  const resources = $derived.by((): Resource[] => {
+    switch (store.tab) {
+      case "images":
+        return store.images.images.map((image) => ({
+          ...image,
+          name: image.name ?? "<none>:<none>",
+          title: image.tags.join(", ") || image.id,
+          detail: formatSize(image.size),
+          unusedLabel: image.dangling ? t("images.dangling") : t("usage.none"),
+          onremove: () => askRemoveImage(image),
+        }));
+      case "volumes":
+        return store.volumes.map((volume) => {
+          const size = store.disk?.volumeSizes[volume.name] ?? null;
+          return {
+            ...volume,
+            id: volume.name,
+            title: volume.name,
+            detail: size === null ? "–" : formatSize(size),
+            size,
+            unusedLabel: volume.anonymous ? t("volumes.anonymous") : t("usage.none"),
+            onremove: () => askRemoveVolume(volume),
+          };
+        });
+      case "networks":
+        return store.networks.map((network) => ({
+          ...network,
+          title: network.name,
+          detail: network.subnet ? `${network.driver} · ${network.subnet}` : network.driver,
+          size: null,
+          unusedLabel: t("usage.none"),
+          onremove: () => askRemoveNetwork(network),
+        }));
+      default:
+        return [];
+    }
+  });
+
+  const found = $derived.by(() => {
+    const query = store.query.trim().toLowerCase();
+    if (!query) return resources;
+    return resources.filter((item) =>
+      [item.title, item.name, item.detail, ...item.projects, ...item.usedBy].some((text) =>
+        text.toLowerCase().includes(query),
+      ),
+    );
+  });
+
+  const prune = $derived(
+    { images: askPruneImages, volumes: askPruneVolumes, networks: askPruneNetworks }[store.tab as string] ?? (() => {}),
   );
 
   const emptyState = $derived.by(() => {
-    if (groups.length > 0) return null;
+    if (store.tab === "disk") return null;
+    if (store.tab === "containers" ? groups.length > 0 : found.length > 0) return null;
     if (store.query.trim()) {
       return { title: t("list.noMatchTitle"), text: t("list.noMatchText", { query: store.query.trim() }) };
     }
+    if (store.tab !== "containers") return { title: t(`${store.tab}.empty`), text: "" };
     if (store.list.total > 0 && store.filter === "running") {
       return { title: t("list.noRunningTitle"), text: t("list.noRunningText") };
     }
     return { title: t("list.emptyTitle"), text: t("list.emptyText") };
   });
 
-  const summary = $derived(
-    store.running
-      ? t("footer.summary", { running: formatNumber(store.list.running), total: formatNumber(store.list.total) })
-      : t("footer.engineOff"),
-  );
+  const summary = $derived.by(() => {
+    if (!store.running) return t("footer.engineOff");
+    const disk = store.disk;
+    switch (store.tab) {
+      case "images":
+        // Layers shared between images take space once; only the measurement knows that.
+        return `${tn("images.count", store.images.images.length)} · ${formatSize(disk?.images.size ?? store.images.totalSize)}`;
+      case "volumes": {
+        const count = tn("volumes.count", store.volumes.length);
+        return disk ? `${count} · ${formatSize(disk.volumes.size)}` : count;
+      }
+      case "networks":
+        return tn("networks.count", store.networks.length);
+      case "disk":
+        return disk ? t("disk.free", { size: formatSize(reclaimable(disk)) }) : "";
+      default:
+        return t("footer.summary", { running: formatNumber(store.list.running), total: formatNumber(store.list.total) });
+    }
+  });
 
   function setFilter(filter: "running" | "all") {
     store.filter = filter;
@@ -74,8 +172,8 @@
   function onKeydown(event: KeyboardEvent) {
     if (event.key !== "Escape") return;
     // With a dialog open, Esc only closes the dialog and the panel stays.
-    if (dialog) {
-      dialog = null;
+    if (store.dialog) {
+      store.dialog = null;
       return;
     }
     closePanel();
@@ -85,73 +183,20 @@
     panel.hide().catch((error) => console.error("Could not hide the panel:", error));
   }
 
-  async function askPrune() {
-    try {
-      const summary = await images.prunePreview();
-      if (summary.count === 0) store.show({ kind: "info", text: t("confirm.prune.none") });
-      else dialog = { kind: "prune", summary };
-    } catch (error) {
-      store.show({ kind: "error", text: errorMessage(error) });
-    }
+  function onBlur() {
+    active = false;
+    // A dialog left open when the panel hides should not greet the next opening.
+    store.dialog = null;
   }
 
   async function confirm() {
-    const current = dialog;
-    dialog = null;
-    switch (current?.kind) {
-      case "quit":
-        await app.quit();
-        break;
-      case "stopAll":
-        await store.run(["\u0000all"], () => containers.stopAll());
-        break;
-      case "removeImage":
-        await store.run([current.image.id], () => images.remove(current.image.id));
-        break;
-      case "prune":
-        await store.run([], async () => {
-          const result = await images.prune();
-          store.show({
-            kind: "info",
-            text: t("notice.pruned", { count: formatNumber(result.count), size: formatSize(result.size) }),
-          });
-        });
-        break;
-    }
+    const current = store.dialog;
+    store.dialog = null;
+    await current?.run();
   }
-
-  const dialogText = $derived.by(() => {
-    switch (dialog?.kind) {
-      case "quit":
-        return { title: t("confirm.quit.title"), text: t("confirm.quit.text"), ok: t("confirm.quit.ok") };
-      case "stopAll":
-        return {
-          title: t("confirm.stopAll.title"),
-          text: tn("confirm.stopAll.text", store.list.running),
-          ok: t("confirm.stopAll.ok"),
-        };
-      case "removeImage":
-        return {
-          title: t("confirm.removeImage.title", { name: dialog.image.name ?? "<none>:<none>" }),
-          text: t("confirm.removeImage.text", { size: formatSize(dialog.image.size) }),
-          ok: t("confirm.removeImage.ok"),
-        };
-      case "prune":
-        return {
-          title: t("confirm.prune.title"),
-          text: tn(dialog.summary.atLeast ? "confirm.prune.textAtLeast" : "confirm.prune.text", dialog.summary.count, {
-            size: formatSize(dialog.summary.size),
-          }),
-          ok: t("confirm.prune.ok"),
-        };
-      default:
-        return null;
-    }
-  });
 </script>
 
-<!-- A dialog left open when the panel hides should not greet the next opening. -->
-<svelte:window onkeydown={onKeydown} onblur={() => (dialog = null)} />
+<svelte:window onkeydown={onKeydown} onblur={onBlur} onfocus={() => (active = true)} />
 
 <main class="panel" bind:this={root}>
   <header class="head">
@@ -175,24 +220,38 @@
   <EngineCard />
 
   {#if store.running}
+    <Tabs />
+  {/if}
+
+  {#if store.running && store.tab !== "disk"}
+    {@const placeholder = t(`search.${store.tab}`)}
     <div class="toolbar">
       <label class="search">
         <Icon name="search" size={14} strokeWidth={2.2} />
-        <span class="sr-only">{t("search.placeholder")}</span>
-        <input type="search" placeholder={t("search.placeholder")} bind:value={store.query} spellcheck="false" />
+        <span class="sr-only">{placeholder}</span>
+        <input type="search" {placeholder} bind:value={store.query} spellcheck="false" />
       </label>
-      <div class="segment" role="group">
-        <button class:active={store.filter === "running"} aria-pressed={store.filter === "running"} onclick={() => setFilter("running")}>
-          {t("filter.running")}
-        </button>
-        <button class:active={store.filter === "all"} aria-pressed={store.filter === "all"} onclick={() => setFilter("all")}>
-          {t("filter.all")}
-        </button>
-      </div>
+      {#if store.tab === "containers"}
+        <div class="segment" role="group">
+          <button class:active={store.filter === "running"} aria-pressed={store.filter === "running"} onclick={() => setFilter("running")}>
+            {t("filter.running")}
+          </button>
+          <button class:active={store.filter === "all"} aria-pressed={store.filter === "all"} onclick={() => setFilter("all")}>
+            {t("filter.all")}
+          </button>
+        </div>
+      {/if}
     </div>
   {/if}
 
-  <section class="list" class:detached={!store.running}>
+  <section
+    class="list"
+    class:detached={!store.running}
+    class:flush={store.running && store.tab === "disk"}
+    id="tab-panel"
+    role={store.running ? "tabpanel" : undefined}
+    aria-labelledby={store.running ? `tab-${store.tab}` : undefined}
+  >
     {#if !store.running}
       <div class="empty">
         <span class="empty-icon"><Icon name="power" size={34} strokeWidth={1.6} /></span>
@@ -200,16 +259,21 @@
         <span class="empty-text">{t("engine.offText")}</span>
       </div>
     {:else}
-      {#each groups as { group, visible } (group.project ?? "")}
-        <ContainerGroup {group} {visible} />
-      {/each}
+      {#if store.tab === "containers"}
+        {#each groups as { key, group, visible, unused } (key)}
+          <ContainerGroup {group} {visible} {unused} />
+        {/each}
+      {:else if store.tab === "disk"}
+        <DiskTab />
+      {:else}
+        <ResourceList items={found} countKey="{store.tab}.count" onprune={prune} />
+      {/if}
       {#if emptyState}
         <div class="empty compact">
           <span class="empty-title">{emptyState.title}</span>
-          <span class="empty-text">{emptyState.text}</span>
+          {#if emptyState.text}<span class="empty-text">{emptyState.text}</span>{/if}
         </div>
       {/if}
-      <ImagesSection onremove={(image) => (dialog = { kind: "removeImage", image })} onprune={askPrune} />
     {/if}
   </section>
 
@@ -224,20 +288,20 @@
 
   <footer class="foot">
     <span class="summary">{summary}</span>
-    {#if store.running && store.list.running > 0}
-      <button class="foot-btn amber" onclick={() => (dialog = { kind: "stopAll" })}>{t("footer.stopAll")}</button>
+    {#if store.running && store.tab === "containers" && store.list.running > 0}
+      <button class="foot-btn amber" onclick={askStopAll}>{t("footer.stopAll")}</button>
     {/if}
     <button class="foot-btn" onclick={closePanel} title={t("footer.closeHint")}>{t("footer.close")}</button>
-    <button class="foot-btn" onclick={() => (dialog = { kind: "quit" })}>{t("footer.quit")}</button>
+    <button class="foot-btn" onclick={askQuit}>{t("footer.quit")}</button>
   </footer>
 
-  {#if dialog && dialogText}
+  {#if store.dialog}
     <ConfirmDialog
-      title={dialogText.title}
-      text={dialogText.text}
-      confirmLabel={dialogText.ok}
+      title={store.dialog.title}
+      text={store.dialog.text}
+      confirmLabel={store.dialog.ok}
       onconfirm={confirm}
-      oncancel={() => (dialog = null)}
+      oncancel={() => (store.dialog = null)}
     />
   {/if}
 </main>
@@ -298,7 +362,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 12px 8px;
+    padding: 10px 12px;
   }
 
   .search {
@@ -356,11 +420,18 @@
   }
 
   .list {
-    max-height: 600px;
+    /* With the tabs, a notice and the update banner the panel must stay under the
+       window limit (MAX_HEIGHT in panel.rs). */
+    max-height: 552px;
     overflow-y: auto;
     background: var(--surface);
     border-top: 1px solid var(--surface-border);
     border-bottom: 1px solid var(--surface-border);
+  }
+
+  /* The line under the tabs is already there. */
+  .list.flush {
+    border-top: none;
   }
 
   .list.detached {

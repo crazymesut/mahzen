@@ -10,6 +10,8 @@ import type {
   AppInfo,
   ContainerList,
   Detail,
+  DiskUsage,
+  DockerNetwork,
   EngineStatus,
   ImageList,
   Locale,
@@ -22,6 +24,7 @@ import type {
   Stats,
   UpdateInfo,
   UpdateProgress,
+  Volume,
 } from "./types";
 
 /** Download page for a release, used when the app cannot update itself. */
@@ -76,6 +79,8 @@ export const containers = {
   groupAction: (project: string | null, action: Action) =>
     call<void>("group_action", { project, action }),
   stopAll: () => call<void>("containers_stop_all"),
+  remove: (id: string) => call<void>("container_remove", { id }),
+  prune: () => call<PruneSummary>("containers_prune"),
   detail: (id: string) => call<Detail>("container_detail", { id }),
   watchStats: (id: string) => call<void>("stats_watch", { id }),
   unwatchStats: (id: string) => call<void>("stats_unwatch", { id }),
@@ -87,6 +92,25 @@ export const images = {
   remove: (id: string) => call<void>("image_remove", { id }),
   prunePreview: () => call<PruneSummary>("images_prune_preview"),
   prune: () => call<PruneSummary>("images_prune"),
+};
+
+export const volumes = {
+  list: () => call<Volume[]>("volumes_list"),
+  remove: (name: string) => call<void>("volume_remove", { name }),
+  /** Removes those of `names` that are still unused; returns how many. */
+  prune: (names: string[]) => call<number>("volumes_prune", { names }),
+};
+
+export const networks = {
+  list: () => call<DockerNetwork[]>("networks_list"),
+  remove: (id: string) => call<void>("network_remove", { id }),
+  prune: () => call<number>("networks_prune"),
+};
+
+export const disk = {
+  /** Measures now; can take seconds. */
+  usage: () => call<DiskUsage>("disk_usage"),
+  pruneBuildCache: () => call<PruneSummary>("build_cache_prune"),
 };
 
 export const logs = {
@@ -111,6 +135,8 @@ export const events = {
   engineStatus: (handler: (status: EngineStatus) => void) => on("engine:status", handler),
   containers: (handler: (list: ContainerList) => void) => on("containers:list", handler),
   images: (handler: (list: ImageList) => void) => on("images:list", handler),
+  volumes: (handler: (list: Volume[]) => void) => on("volumes:list", handler),
+  networks: (handler: (list: DockerNetwork[]) => void) => on("networks:list", handler),
   stats: (handler: (stats: Stats) => void) => on("container:stats", handler),
   update: (handler: (update: UpdateInfo | null) => void) => on("update:available", handler),
   updateProgress: (handler: (progress: UpdateProgress) => void) => on("update:progress", handler),

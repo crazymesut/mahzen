@@ -30,11 +30,16 @@ export interface Container {
   ports: Port[];
   project: string | null;
   service: string | null;
+  /** Made by the old `docker-compose` (v1). */
+  legacyCompose: boolean;
+  /** Stopped and outside any compose project. */
+  unused: boolean;
   created: number;
 }
 
 export interface Group {
   project: string | null;
+  legacyCompose: boolean;
   containers: Container[];
   running: number;
 }
@@ -69,17 +74,22 @@ export interface Stats {
   memoryLimit: number;
 }
 
-export interface Image {
+/** Who uses an image, a volume or a network. */
+export interface Users {
+  /** Names of the containers, running or not. */
+  usedBy: string[];
+  /** Compose projects of those containers, sorted. */
+  projects: string[];
+  /** A container outside any compose project is among them. */
+  standalone: boolean;
+}
+
+export interface Image extends Users {
   id: string;
   name: string | null;
   tags: string[];
   size: number;
   created: number;
-  usedBy: string[];
-  /** Compose projects whose containers use the image, sorted. */
-  projects: string[];
-  /** A container outside any compose project uses the image. */
-  standalone: boolean;
   dangling: boolean;
 }
 
@@ -88,6 +98,38 @@ export interface ImageList {
   totalSize: number;
   unused: number;
   unusedSize: number;
+}
+
+export interface Volume extends Users {
+  name: string;
+  driver: string;
+  anonymous: boolean;
+}
+
+export interface DockerNetwork extends Users {
+  id: string;
+  name: string;
+  driver: string;
+  subnet: string | null;
+  /** One of Docker's own networks, which cannot be removed. */
+  system: boolean;
+}
+
+export interface DiskShare {
+  count: number;
+  size: number;
+  /** How many of them the cleanup removes, and the space that frees. */
+  unused: number;
+  reclaimable: number;
+}
+
+export interface DiskUsage {
+  images: DiskShare;
+  volumes: DiskShare;
+  containers: DiskShare;
+  buildCache: DiskShare;
+  /** Size by volume name; volumes the engine could not measure are left out. */
+  volumeSizes: Record<string, number>;
 }
 
 export interface PruneSummary {

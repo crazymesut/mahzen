@@ -39,6 +39,9 @@
   --pill-text: #3d4452;
   --pill-bg: #e3e7ee;
   --chosen-row: #eef5ff;
+  /* Disk bars: space in use and space a cleanup frees. */
+  --bar-used: #0b64d8;
+  --bar-free: #b45309;
 
   --detail-bg: #f3f8ff;
   --detail-border: #dbe6f5;
@@ -91,6 +94,8 @@
     --pill-text: #c3cad6;
     --pill-bg: #343a45;
     --chosen-row: rgba(108, 178, 255, 0.1);
+    --bar-used: #3d8be6;
+    --bar-free: #c98018;
 
     --detail-bg: #1f2632;
     --detail-border: #2c3a50;

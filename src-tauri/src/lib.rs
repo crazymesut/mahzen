@@ -2,12 +2,14 @@
 
 mod containers;
 mod details;
+mod disk;
 mod engine;
 mod error;
 mod exec;
 mod i18n;
 mod images;
 mod logs;
+mod networks;
 mod panel;
 mod platform;
 mod preferences;
@@ -16,6 +18,7 @@ mod settings;
 mod tray;
 mod updates;
 mod views;
+mod volumes;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::MacosLauncher;
@@ -92,9 +95,13 @@ pub fn run() {
             containers::container_action,
             containers::group_action,
             containers::containers_stop_all,
+            containers::container_remove,
+            containers::containers_prune,
             details::container_detail,
             details::stats_watch,
             details::stats_unwatch,
+            disk::disk_usage,
+            disk::build_cache_prune,
             images::images_list,
             images::image_remove,
             images::images_prune_preview,
@@ -102,11 +109,17 @@ pub fn run() {
             logs::logs_open,
             logs::logs_subscribe,
             logs::logs_save,
+            networks::networks_list,
+            networks::network_remove,
+            networks::networks_prune,
             exec::exec_open,
             preferences::app_info_get,
             preferences::settings_get,
             preferences::settings_save,
             views::settings_open,
+            volumes::volumes_list,
+            volumes::volume_remove,
+            volumes::volumes_prune,
             updates::update_status,
             updates::update_check,
             updates::update_install,

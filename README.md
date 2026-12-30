@@ -28,7 +28,7 @@ It works on macOS, Windows and Linux, in English and Turkish.
 - **The details you look up every day.** Ports with a link that opens in the browser, Traefik domains, network and IP, the compose file, the `docker exec` command, and live CPU and memory use.
 - **Logs from a whole project in one window.** Lines from every service are merged in time order and colored by service, with regex search and a level filter.
 - **A shell in your own terminal.** Exec opens Terminal, iTerm2, Ghostty, Warp, Windows Terminal, gnome-terminal, konsole or kitty, whichever you choose.
-- **Disk clean-up you can trust.** Unused and dangling images are marked, images in use are never deleted, and before a clean-up you see how many images go and how much space you get back.
+- **Disk clean-up you can trust.** See what images, volumes, containers and the build cache take up and how much you can get back. What a container uses is never deleted, and volumes, which hold your data, are always cleaned up separately.
 - **Tells you when something breaks.** You can get a notification when a container stops on its own with an error.
 
 ## Contents
@@ -146,7 +146,10 @@ To close the panel, press **Esc**, click **Close**, or click anywhere else. **Qu
 
 ### Containers
 
-- Containers are grouped by compose project; containers outside compose are under **Standalone**. The badge next to a group shows running/total.
+The panel has five tabs: **Container**, **Image**, **Volume**, **Network** and **Disk**.
+
+- Containers are grouped by compose project, marked **docker compose** or, for projects made with the old v1 tool, **docker-compose**. Containers outside compose are under **Standalone**. The badge next to a group shows running/total.
+- Stopped containers outside compose are under **Unused**, where you can delete them one by one or with **Clean up**. Stopped containers of a compose project stay with their project.
 - **Running** shows only running containers, **All** shows every container. Each launch starts with **Running** and all groups collapsed.
 - The search box matches container names, images and port numbers (`5432` or `:5432`). Groups with a match open by themselves.
 - Group buttons start, restart or stop the whole project. Row buttons open logs, open a shell, and start or stop one container.
@@ -185,17 +188,20 @@ Click a container's name to open its details.
 
 **Exec** opens a shell in the container, in the terminal you chose in Settings. With the **Auto** shell it starts `bash` and falls back to `sh` when the image has no bash. The button is disabled, with the reason in its tooltip, when the container is not running. Exec needs the `docker` command-line tool on your machine.
 
-### Images
+### Images, volumes and networks
 
 <p align="center">
   <img src="docs/images/en-images.png" width="360" alt="Images grouped by compose project">
 </p>
 
-- Images are grouped by the compose project of the containers that use them, then **Standalone** and **Unused**. An image used by several projects is listed under each of them, marked **in 2 projects**.
-- The header shows the number of images and their total size, each image counted once.
-- **unused** means no container uses the image; **dangling** means it has no tag left (an old build or pull).
-- The bin icon deletes an image after asking. Images that containers still use are not deleted.
-- **Clean up unused** shows how many images it will remove and how much space it frees, then removes every unused image after you confirm.
+- Each tab is grouped by the compose project of the containers that use the item, then **Standalone** and **Unused**. An item used by several projects is listed under each of them, marked **in 2 projects**. Docker's own networks are under **System** and cannot be deleted.
+- **unused** means no container, running or stopped, uses the item. A **dangling** image has no tag left (an old build or pull); an **anonymous** volume was made without a name.
+- The bin icon deletes an unused item after asking, and **Clean up** deletes all unused ones in that tab. Deleting a volume deletes its data for good.
+
+### Disk
+
+- Shows the space images, volumes, containers and the build cache take up, and how much of it can be freed. It is measured when you open the tab, which can take a few seconds.
+- **Clean up** next to a row cleans only that kind. **Safe cleanup** removes unused images, stopped containers outside compose and the build cache in one go, and never touches volumes.
 
 ## Settings
 

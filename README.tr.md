@@ -28,7 +28,7 @@ macOS, Windows ve Linux'ta çalışır. Arayüz Türkçe ve İngilizcedir.
 - **Her gün baktığın ayrıntılar elinin altında.** Tarayıcıda açılan port bağlantıları, Traefik alan adları, ağ ve IP, compose dosyası, `docker exec` komutu ve canlı CPU ile bellek kullanımı.
 - **Bir projenin tüm logları tek pencerede.** Her servisin satırları zaman sırasıyla birleşir ve servis rengiyle ayrılır. Regex arama ve seviye süzgeci vardır.
 - **Kendi terminalinde kabuk.** Exec; Terminal, iTerm2, Ghostty, Warp, Windows Terminal, gnome-terminal, konsole veya kitty'de, hangisini seçtiysen orada açılır.
-- **Güvenli disk temizliği.** Kullanılmayan ve sahipsiz imajlar işaretlenir, kullanımdaki imaj asla silinmez. Temizlemeden önce kaç imajın gideceğini ve ne kadar yer açılacağını görürsün.
+- **Güvenli disk temizliği.** İmajların, volume'ların, konteynerlerin ve build cache'in ne kadar yer kapladığını ve ne kadarını geri kazanabileceğini görürsün. Bir konteynerin kullandığı hiçbir şey silinmez; verilerini tutan volume'lar her zaman ayrı temizlenir.
 - **Bir şey bozulunca haber verir.** Bir konteyner kendi kendine hatayla durduğunda bildirim alabilirsin.
 
 ## İçindekiler
@@ -146,7 +146,10 @@ Paneli kapatmak için **Esc**'ye bas, **Kapat**'a tıkla ya da başka bir yere t
 
 ### Konteynerler
 
-- Konteynerler compose projesine göre gruplanır; compose dışındakiler **Bağımsız** grubundadır. Grubun yanındaki rozet çalışan/toplam sayısını gösterir.
+Panelde beş sekme vardır: **Container**, **Image**, **Volume**, **Network** ve **Disk**.
+
+- Konteynerler compose projesine göre gruplanır ve **docker compose** ya da eski v1 aracıyla açılmışsa **docker-compose** etiketi taşır. Compose dışındakiler **Bağımsız** grubundadır. Grubun yanındaki rozet çalışan/toplam sayısını gösterir.
+- Compose dışındaki durmuş konteynerler **Kullanılmayan** grubundadır; tek tek ya da **Temizle** ile topluca silebilirsin. Compose projelerinin durmuş konteynerleri projelerinde kalır.
 - **Çalışan** yalnızca çalışan konteynerleri, **Tümü** hepsini gösterir. Her açılış **Çalışan** süzgeciyle ve gruplar kapalı başlar.
 - Arama kutusu konteyner adı, imaj ve port numarasıyla eşleşir (`5432` veya `:5432`). Eşleşen gruplar kendiliğinden açılır.
 - Grup düğmeleri projenin tamamını başlatır, yeniden başlatır veya durdurur. Satır düğmeleri log ve kabuk açar, tek bir konteyneri başlatır ya da durdurur.
@@ -185,17 +188,20 @@ Ayrıntıyı açmak için konteynerin adına tıkla.
 
 **Exec**, konteynerde Ayarlar'da seçtiğin terminalde bir kabuk açar. **Otomatik** kabuk seçiliyse önce `bash` denenir, imajda bash yoksa `sh` açılır. Konteyner çalışmıyorsa düğme pasif olur ve nedeni düğmenin ipucunda yazar. Exec için bilgisayarında `docker` komut satırı aracının kurulu olması gerekir.
 
-### İmajlar
+### İmajlar, volume'lar ve ağlar
 
 <p align="center">
   <img src="docs/images/tr-images.png" width="360" alt="Compose projesine göre gruplu imajlar">
 </p>
 
-- İmajlar, onları kullanan konteynerlerin compose projesine göre gruplanır; ardından **Bağımsız** ve **Kullanılmayan** grupları gelir. Birkaç projede kullanılan imaj her projenin altında görünür ve **2 projede** etiketi taşır.
-- Başlıkta imaj sayısı ve toplam boyut yazar; her imaj bir kez sayılır.
-- **kullanılmıyor**, imajı hiçbir konteynerin kullanmadığını; **sahipsiz**, imajın etiketi kalmadığını (eski bir derleme veya pull) gösterir.
-- Çöp kutusu simgesi onay aldıktan sonra imajı siler. Konteynerlerin hâlâ kullandığı imajlar silinmez.
-- **Kullanılmayanları temizle**, kaç imaj sileceğini ve ne kadar yer açacağını gösterir; onaylayınca kullanılmayan tüm imajları siler.
+- Her sekme, öğeyi kullanan konteynerlerin compose projesine göre gruplanır; ardından **Bağımsız** ve **Kullanılmayan** grupları gelir. Birkaç projede kullanılan öğe her projenin altında görünür ve **2 projede** etiketi taşır. Docker'ın kendi ağları **Sistem** grubundadır ve silinemez.
+- **kullanılmıyor**, çalışan ya da durmuş hiçbir konteynerin öğeyi kullanmadığını gösterir. **sahipsiz** imajın etiketi kalmamıştır (eski bir derleme veya pull); **anonim** volume isim verilmeden oluşturulmuştur.
+- Çöp kutusu simgesi onay aldıktan sonra kullanılmayan bir öğeyi, **Temizle** ise o sekmedeki kullanılmayanların tümünü siler. Volume silmek içindeki verileri kalıcı olarak siler.
+
+### Disk
+
+- İmajların, volume'ların, konteynerlerin ve build cache'in kapladığı alanı ve ne kadarının geri kazanılabileceğini gösterir. Ölçüm sekmeyi açınca yapılır ve birkaç saniye sürebilir.
+- Satırdaki **Temizle** yalnızca o türü temizler. **Güvenli temizlik**; kullanılmayan imajları, compose dışındaki durmuş konteynerleri ve build cache'i tek seferde siler, volume'lara hiç dokunmaz.
 
 ## Ayarlar
 
