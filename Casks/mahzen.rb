@@ -1,7 +1,7 @@
 cask "mahzen" do
   # Set by the release workflow (scripts/update-cask.sh) for every new version.
-  version "0.4.0"
-  sha256 "bcdf5a750c69ed2e7585a8b0673b289e003c516b7567b66f5853fa6ff3ee36d1"
+  version "0.5.0"
+  sha256 "e9170fb8b336e7f42a45d25899a6225fb9e6a358614c4caf35582c5bce25f54b"
 
   url "https://github.com/crazymesut/mahzen/releases/download/v#{version}/Mahzen-macos.zip"
   name "Mahzen"
